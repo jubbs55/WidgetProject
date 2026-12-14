@@ -1,0 +1,2543 @@
+<!DOCTYPE html>
+<html lang="en">
+
+  <head>
+    <meta charset="UTF-8" />
+    <title>HTCS · Day 01 — Hash Functions &amp; Asymmetric Keys</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,300..700;1,8..60,300..700&family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet">
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: #000;
+        overflow: hidden;
+        height: 100%;
+      }
+
+      body {
+        font-family: "Source Serif 4", Georgia, serif;
+      }
+
+      textarea {
+        font-family: "JetBrains Mono", monospace;
+      }
+
+      button {
+        font-family: "Inter Tight", sans-serif;
+      }
+
+      * {
+        -webkit-font-smoothing: antialiased;
+      }
+    </style>
+
+    <script type="application/json" id="speaker-notes">
+[
+"Welcome to Honors Topics in Computer Science. Today is Day One, and we're starting with the two mathematical tools that, more than any others, hold up the modern internet. One is a hash function. The other is a pair of asymmetric keys. By the end of the next thirty minutes, if I've done my job, you'll understand what each of them is, why each of them exists, and how together they make it possible for you to log in, push a commit, and buy something online without strangers reading over your shoulder.",
+
+"Here's the plan. Four questions, in order. First: what is a hash function, and what are the five properties that make one trustworthy. Second: where hashes are already in your life, usually without you noticing. Third: the problem that keeps symmetric encryption from working on the open internet, and how asymmetric keys solve it. Fourth: we put the pieces together and trace what actually happens when you type a URL that starts with h-t-t-p-s. Four questions, four parts. Let's start at the top.",
+
+"Part 01. Hash functions. I want you to hold one idea in your head for this whole section: a hash function turns anything into a fixed-length fingerprint. That's the whole job. The input can be one letter or a four-gigabyte video. The output is always the same small size. And once you've seen that, a lot of the places hashes show up suddenly make sense.",
+
+"Here's the picture. On the left, input — any bytes at all, any length. In the middle, the hash function, which we'll just write as H of x. On the right, a fixed-length output. For SHA-256, that output is 256 bits long — which we usually write as 64 hexadecimal characters, like you see here. Feed the same input in again tomorrow, from a different computer on the other side of the planet, and you'll get the exact same 64 characters out. That reproducibility is the whole basis of what makes this useful.",
+
+"Property one: deterministic. I can't emphasize this enough. There is no randomness inside a cryptographic hash function. No timestamp, no nonce, no salt baked into the function itself. If Alice hashes the word 'hello' on Monday, on Tuesday, and Bob hashes 'hello' on Friday in Melbourne, all three get the exact same digest. That's what lets a hash work as a fingerprint — everyone can produce it and everyone can check it.",
+
+"Property two is where hashes stop feeling like checksums and start feeling like magic. Look at the two inputs on the left. The only difference is the last character: a lowercase 'o' versus the digit zero. One bit of one character. Now look at the hashes. They're almost completely different — the yellow squares on the right show every bit that flipped. About half of the 256 bits change. This is called the avalanche effect, and it's on purpose: a good hash function scrambles the input so thoroughly that two similar inputs produce outputs that look like unrelated random noise.",
+
+"Property three: hashes are one way. Given a digest, there is no algorithm — none — that recovers the original input. This isn't because we haven't discovered one yet; it's because the hash function deliberately destroys information. A four-gigabyte video collapses to 64 characters. Most of the information is gone. The only attack on a good hash is to guess inputs and try them one by one until you find one that matches. And for SHA-256, that takes longer than the universe has existed.",
+
+"Property four: collision resistance. If two different inputs ever produce the same digest, we call that a collision, and it breaks every system that trusts the hash. A 256-bit hash has roughly 2 to the 256 possible outputs — a number so large that finding two random inputs that collide should take longer than the age of the universe. If anyone ever finds a way to produce collisions faster than that, we retire the algorithm. This has already happened once, and we'll see the graveyard in a minute.",
+
+"Property five is the subtle one. A hash has to be fast enough that we can compute it on every keystroke, every network packet, every commit — microseconds per megabyte on modern hardware. But it has to be slow enough in the reverse direction that it's effectively impossible. Fast forward; infeasible backward. The gap between those two numbers — about sixty orders of magnitude — is what the whole field of cryptography is built on.",
+
+"So here they are on one slide. Deterministic. Fast. Pre-image resistant — you can't recover the input. Collision resistant — you can't find two inputs that match. Avalanche — one-bit changes flip half the output. All five at once. If you're missing any one of them, you don't have a cryptographic hash. You have a plain hash, which is fine for a hash table but will ruin your week in a security context.",
+
+"That distinction matters, because most hash functions you'll encounter in the wild are not cryptographic. CRC-32 catches random transmission errors — useful, but easy to forge. Adler-32 is for zlib compression. MurmurHash is what your programming language probably uses for dictionary keys. MD5 and SHA-1 used to be cryptographic, but both have been broken. For anything security-sensitive today, you want SHA-256, SHA-3, or BLAKE3.",
+
+"Quick history lesson, because it's important. MD5 was introduced in 1992 and broken in 2004 — people can now produce MD5 collisions in seconds on a laptop. In 2008, researchers used that weakness to forge a rogue Certificate Authority. SHA-1 was broken in 2017 by Google's SHAttered attack, which produced two different PDFs with the same SHA-1 digest. Both of these algorithms are still around in legacy systems, but you should never use them for anything new. Reach for SHA-256 or better.",
+
+"Alright — slide for you. Type anything in either box. You'll see the live SHA-256 digest update. Now change one character in one of them. Watch how much of the hash flips — the yellow squares. That's the avalanche effect we talked about three slides ago. This is running locally in your browser, using the same SubtleCrypto API that every secure website uses. No server round-trip. Take a minute, play with it.",
+
+"Part 02. We've got the theory and you've felt the avalanche effect with your own fingers. Now I want to show you that those same five properties aren't an academic exercise — they're already protecting your passwords, your code, and every site you visit. Three quick examples.",
+
+"Start with passwords. When you sign up to a site, your password is never — or at least, never should be — stored. The server hashes it and stores the digest. When you log in, the server hashes what you just typed and compares. If the hashes match, you're in. The consequence is that when a database gets leaked, the attackers walk away with hashes, not passwords. Even the engineers who wrote the server have never seen your password in plaintext.",
+
+"Git. Every single commit in every Git repository in the world is named by its own hash. That ID you see next to git log output — a1b2c3d — that's the SHA-1 of the commit's contents: the tree, its parent pointer, the author, the message. If anything about an old commit changes, even a single byte, its hash changes, and every commit descended from it changes too. You cannot rewrite history silently. The chain of hashes is the integrity check.",
+
+"TLS — the S in HTTPS — attaches a hash to every packet it sends. A keyed hash, called a MAC. If any router in the middle flips a bit of your traffic, the MAC stops matching and the connection tears down. Same idea with downloads: when you grab Ubuntu or a piece of software, the publisher gives you the expected hash. You hash what you got and compare. If they match, you know nobody swapped a malicious version on the mirror.",
+
+"Part 03. That's hashing. Now we change gears entirely and talk about how two strangers, who have never met, share a secret over a network where everyone can listen. Hashes can prove a message wasn't tampered with — but they can't keep it private. For privacy, we need keys.",
+
+"This is the classic setup. Alice and Bob. Alice wants to send Bob a message. Only Bob should be able to read it. They've never met — they have no pre-arranged secret. Everything that passes between them travels over the open internet, where every router, every Wi-Fi access point, and every government can see it. For decades this problem was considered basically unsolvable.",
+
+"Start with what we had before: symmetric encryption. One key, same key on both sides. You lock the message with it, you unlock the message with it. Alice and Bob both have copies of the same key. This is fast, it's been around for centuries — think Caesar cipher, Enigma — and it works perfectly, with exactly one catch.",
+
+"How do they get the key to each other in the first place? Alice can't just email it to Bob, because Eve is reading email. She can't post it on a website, because Eve is reading websites. She can't text it, because Eve is reading texts. To share the key, Alice needs a secure channel — but if she had a secure channel, she wouldn't need the key. It's circular. This is called the key distribution problem, and for most of human history the only answer was 'meet in person.'",
+
+"1976. Whitfield Diffie and Martin Hellman publish a paper that proposes something outrageous: what if the key that locks a message and the key that unlocks it were two different keys? Not the same key used twice — two mathematically linked keys, generated together, such that one could lock and the other could unlock, but neither could be derived from the other. The public key, on the left, only locks — safe to share with anyone, put it on your website, print it on your business card. The private key, on the right, only unlocks — it never leaves your computer. The pair is generated together from a hard math problem (factoring large primes, or elliptic curves), and the hardness of that problem is what keeps the private key private.",
+
+"Back to Alice and Bob. Step one: Bob generates his keypair and publishes his public key. It goes up on his website, or into a public keyring, or on his GitHub profile. His private key stays on his laptop. Anyone in the world can download his public key — including Eve — and that's completely fine.",
+
+"Step two: Alice wants to send Bob a message. She fetches Bob's public key and uses it to encrypt her message. The result is ciphertext — an envelope sealed with Bob's public key. Here's the strange part: even Alice can't unseal it now. The public key can only lock. She does not have the matching private key, so once she's encrypted, the message is opaque even to her.",
+
+"Step three: Alice sends the ciphertext across the open internet to Bob. Bob receives it and uses his private key — the one that never left his computer — to decrypt. Out pops 'Meet me at noon.' Nothing secret ever travelled over the wire. The public key is public. The ciphertext is useless without the private key. The private key never moved.",
+
+"So what about Eve? She's been watching the whole time. She has Bob's public key — everyone does. She has the ciphertext — she copied it off the wire. She has absolutely nothing useful. To open the envelope she'd need Bob's private key, which she doesn't have, and trying every possible private key would take, roughly, the rest of her life and the rest of the universe's life.",
+
+"Before we move on, let's walk that exchange together one more time. Click through it step by step. You'll see Bob generate a keypair, publish the public key, Alice fetch it and encrypt, the ciphertext travel the wire while Eve watches, and Bob decrypt on the other side. Take your time with it — this is the picture you want burned into your head before we start combining the pieces.",
+
+"Part 04. We've now got both ingredients on the table — hashes that fingerprint, and keys that gate. The last act of today is putting them together. With those two tools, almost every trust guarantee the modern internet depends on falls out as a combination.",
+
+"Here's a beautiful twist. The keys work in both directions. Encrypt with public, decrypt with private — that's what we just saw; it gives you confidentiality. But you can also flip it: encrypt with private, decrypt with public. If Bob encrypts something with his private key, anyone can decrypt it with his public key. That sounds useless — everyone can read it — but it proves one critical thing: only Bob could have produced it. That's authenticity. That's a signature.",
+
+"A digital signature is hashing and asymmetric encryption combined. Bob hashes his document, giving a short digest. Then he encrypts that digest with his private key — that encrypted digest is the signature. He attaches it to the document and sends the pair. To verify, anyone hashes the document themselves, decrypts the signature with Bob's public key, and compares. If they match, the document is authentic and hasn't been altered. If either changes, the signatures stop matching.",
+
+"And now, HTTPS. Every padlock in your browser. When you connect to a site, the server sends its certificate — which is a public key signed by a Certificate Authority your browser trusts. Your browser and the server use asymmetric crypto to negotiate a session key. They switch to that session key for the rest of the conversation, because symmetric is much faster. Every packet gets a MAC — a keyed hash — so tampering is detected. Every single piece we've talked about today shows up in that handshake.",
+
+"If you remember nothing else from today, remember these two shapes. A hash is a fingerprint. It's a one-way summary that proves something hasn't changed — integrity. A key is a gate. It's a lock you carry in two halves, and the direction you turn it tells you whether you're keeping secrets or proving identity. Combine the two and you get essentially every trust guarantee the modern internet depends on.",
+
+"Seven takeaways. A hash is one-way and fixed-length. Good hashes are deterministic, collision-resistant, and show avalanche. MD5 and SHA-1 are broken — retire them. Symmetric is fast but needs a shared secret. Asymmetric splits the key into a public lock and a private unlock. Signatures swap the roles — private to sign, public to verify. And HTTPS is the whole kit together: asymmetric to start the conversation, symmetric to carry it, hashes to seal every packet.",
+
+"Next class we'll tackle the one question I deliberately didn't answer today. I kept saying 'Bob publishes his public key,' and 'anyone can download it.' But if the public key is public, how do you know it's actually Bob's and not Eve's? That's the story of certificates, Certificate Authorities, and the chain of trust that makes the whole thing actually work in practice. Questions before we wrap?"
+]
+</script>
+  </head>
+
+  <body>
+    <deck-stage width="1920" height="1080"></deck-stage>
+    <div id="deck-root"></div>
+
+    <script>
+      /**
+       * <deck-stage> — reusable web component for HTML decks.
+       *
+       * Handles:
+       *  (a) speaker notes — reads <script type="application/json" id="speaker-notes">
+       *      and posts {slideIndexChanged: N} to the parent window on nav.
+       *  (b) keyboard navigation — ←/→, PgUp/PgDn, Space, Home/End, number keys.
+       *  (c) press R to reset to slide 0 (with a tasteful keyboard hint).
+       *  (d) bottom-center overlay showing slide count + hints, fades out on idle.
+       *  (e) auto-scaling — inner canvas is a fixed design size (default 1920×1080)
+       *      scaled with `transform: scale()` to fit the viewport, letterboxed.
+       *      Set the `noscale` attribute to render at authored size (1:1) — the
+       *      PPTX exporter sets this so its DOM capture sees unscaled geometry.
+       *  (f) print — `@media print` lays every slide out as its own page at the
+       *      design size, so the browser's Print → Save as PDF produces a clean
+       *      one-page-per-slide PDF with no extra setup.
+       *
+       * Slides are HIDDEN, not unmounted. Non-active slides stay in the DOM with
+       * `visibility: hidden` + `opacity: 0`, so their state (videos, iframes,
+       * form inputs, React trees) is preserved across navigation.
+       *
+       * Lifecycle event — the component dispatches a `slidechange` CustomEvent on
+       * itself whenever the active slide changes (including the initial mount).
+       * The event bubbles and composes out of shadow DOM, so you can listen on
+       * the <deck-stage> element or on document:
+       *
+       *   document.querySelector('deck-stage').addEventListener('slidechange', (e) => {
+       *     e.detail.index         // new 0-based index
+       *     e.detail.previousIndex // previous index, or -1 on init
+       *     e.detail.total         // total slide count
+       *     e.detail.slide         // the new active slide element
+       *     e.detail.previousSlide // the prior slide element, or null on init
+       *     e.detail.reason        // 'init' | 'keyboard' | 'click' | 'tap' | 'api'
+       *   });
+       *
+       * Persistence: current slide index is saved to localStorage keyed by the
+       * document path, so refresh returns you to the same place.
+       *
+       * Usage:
+       *   <deck-stage width="1920" height="1080">
+       *     <section data-label="Title">...</section>
+       *     <section data-label="Agenda">...</section>
+       *   </deck-stage>
+       *
+       * Slides are the direct element children of <deck-stage>. Each slide is
+       * automatically tagged with:
+       *   - data-screen-label="NN Label"   (1-indexed, for comment flow)
+       *   - data-om-validate="no_overflowing_text,no_overlapping_text,slide_sized_text"
+       */
+
+      (() => {
+        const DESIGN_W_DEFAULT = 1920;
+        const DESIGN_H_DEFAULT = 1080;
+        const STORAGE_PREFIX = 'deck-stage:slide:';
+        const OVERLAY_HIDE_MS = 1800;
+        const VALIDATE_ATTR = 'no_overflowing_text,no_overlapping_text,slide_sized_text';
+
+        const pad2 = (n) => String(n).padStart(2, '0');
+
+        const stylesheet = `
+    :host {
+      position: fixed;
+      inset: 0;
+      display: block;
+      background: #000;
+      color: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
+      overflow: hidden;
+    }
+
+    .stage {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .canvas {
+      position: relative;
+      transform-origin: center center;
+      flex-shrink: 0;
+      background: #fff;
+      will-change: transform;
+    }
+
+    /* Slides live in light DOM (via <slot>) so authored CSS still applies.
+       We absolutely position each slotted child to stack them. */
+    ::slotted(*) {
+      position: absolute !important;
+      inset: 0 !important;
+      width: 100% !important;
+      height: 100% !important;
+      box-sizing: border-box !important;
+      overflow: hidden;
+      opacity: 0;
+      pointer-events: none;
+      visibility: hidden;
+    }
+    ::slotted([data-deck-active]) {
+      opacity: 1;
+      pointer-events: auto;
+      visibility: visible;
+    }
+
+    /* Tap zones for mobile — back/forward thirds like Stories.
+       Transparent, no visible UI, don't block the overlay. */
+    .tapzones {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      z-index: 2147482000;
+      pointer-events: none;
+    }
+    .tapzone {
+      flex: 1;
+      pointer-events: auto;
+      -webkit-tap-highlight-color: transparent;
+    }
+    /* Only activate tap zones on coarse pointers (touch devices). */
+    @media (hover: hover) and (pointer: fine) {
+      .tapzones { display: none; }
+    }
+
+    .overlay {
+      position: fixed;
+      left: 50%;
+      bottom: 22px;
+      transform: translate(-50%, 6px) scale(0.92);
+      filter: blur(6px);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px;
+      background: #000;
+      color: #fff;
+      border-radius: 999px;
+      font-size: 12px;
+      font-feature-settings: "tnum" 1;
+      letter-spacing: 0.01em;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 260ms ease, transform 260ms cubic-bezier(.2,.8,.2,1), filter 260ms ease;
+      transform-origin: center bottom;
+      z-index: 2147483000;
+      user-select: none;
+    }
+    .overlay[data-visible] {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translate(-50%, 0) scale(1);
+      filter: blur(0);
+    }
+
+    .btn {
+      appearance: none;
+      -webkit-appearance: none;
+      background: transparent;
+      border: 0;
+      margin: 0;
+      padding: 0;
+      color: inherit;
+      font: inherit;
+      cursor: default;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 28px;
+      min-width: 28px;
+      border-radius: 999px;
+      color: rgba(255,255,255,0.72);
+      transition: background 140ms ease, color 140ms ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .btn:hover { background: rgba(255,255,255,0.12); color: #fff; }
+    .btn:active { background: rgba(255,255,255,0.18); }
+    .btn:focus { outline: none; }
+    .btn:focus-visible { outline: none; }
+    .btn::-moz-focus-inner { border: 0; }
+    .btn svg { width: 14px; height: 14px; display: block; }
+    .btn.reset,
+    .btn.presenter {
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      padding: 0 10px 0 12px;
+      gap: 6px;
+      color: rgba(255,255,255,0.72);
+    }
+    .btn.reset .kbd,
+    .btn.presenter .kbd {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 16px;
+      height: 16px;
+      padding: 0 4px;
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      font-size: 10px;
+      line-height: 1;
+      color: rgba(255,255,255,0.88);
+      background: rgba(255,255,255,0.12);
+      border-radius: 4px;
+    }
+
+    .count {
+      font-variant-numeric: tabular-nums;
+      color: #fff;
+      font-weight: 500;
+      padding: 0 8px;
+      min-width: 42px;
+      text-align: center;
+      font-size: 12px;
+    }
+    .count .sep { color: rgba(255,255,255,0.45); margin: 0 3px; font-weight: 400; }
+    .count .total { color: rgba(255,255,255,0.55); }
+
+    .divider {
+      width: 1px;
+      height: 14px;
+      background: rgba(255,255,255,0.18);
+      margin: 0 2px;
+    }
+
+    /* ── Print: one page per slide, no chrome ────────────────────────────
+       The screen layout stacks every slide at inset:0 inside a scaled
+       canvas; for print we want them in document flow at the authored
+       design size so the browser paginates one slide per sheet. The
+       @page size is set from the width/height attributes via the inline
+       <style id="deck-stage-print-page"> that connectedCallback injects
+       into <head> (the @page at-rule has no effect inside shadow DOM). */
+    @media print {
+      :host {
+        position: static;
+        inset: auto;
+        background: none;
+        overflow: visible;
+        color: inherit;
+      }
+      .stage { position: static; display: block; }
+      .canvas {
+        transform: none !important;
+        width: auto !important;
+        height: auto !important;
+        background: none;
+        will-change: auto;
+      }
+      ::slotted(*) {
+        position: relative !important;
+        inset: auto !important;
+        width: var(--deck-design-w) !important;
+        height: var(--deck-design-h) !important;
+        box-sizing: border-box !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+        pointer-events: auto;
+        break-after: page;
+        page-break-after: always;
+        break-inside: avoid;
+        overflow: hidden;
+      }
+      ::slotted(*:last-child) {
+        break-after: auto;
+        page-break-after: auto;
+      }
+      .overlay, .tapzones { display: none !important; }
+    }
+  `;
+
+        class DeckStage extends HTMLElement {
+          static get observedAttributes() { return ['width', 'height', 'noscale']; }
+
+          constructor() {
+            super();
+            this._root = this.attachShadow({ mode: 'open' });
+            this._index = 0;
+            this._slides = [];
+            this._notes = [];
+            this._hideTimer = null;
+            this._mouseIdleTimer = null;
+            this._storageKey = STORAGE_PREFIX + (location.pathname || '/');
+
+            this._onKey = this._onKey.bind(this);
+            this._onResize = this._onResize.bind(this);
+            this._onSlotChange = this._onSlotChange.bind(this);
+            this._onMouseMove = this._onMouseMove.bind(this);
+            this._onTapBack = this._onTapBack.bind(this);
+            this._onTapForward = this._onTapForward.bind(this);
+          }
+
+          get designWidth() {
+            return parseInt(this.getAttribute('width'), 10) || DESIGN_W_DEFAULT;
+          }
+          get designHeight() {
+            return parseInt(this.getAttribute('height'), 10) || DESIGN_H_DEFAULT;
+          }
+
+          connectedCallback() {
+            this._render();
+            this._loadNotes();
+            this._syncPrintPageRule();
+            window.addEventListener('keydown', this._onKey);
+            window.addEventListener('resize', this._onResize);
+            window.addEventListener('mousemove', this._onMouseMove, { passive: true });
+            // Initial collection + layout happens via slotchange, which fires on mount.
+          }
+
+          disconnectedCallback() {
+            window.removeEventListener('keydown', this._onKey);
+            window.removeEventListener('resize', this._onResize);
+            window.removeEventListener('mousemove', this._onMouseMove);
+            if (this._hideTimer) clearTimeout(this._hideTimer);
+            if (this._mouseIdleTimer) clearTimeout(this._mouseIdleTimer);
+          }
+
+          attributeChangedCallback() {
+            if (this._canvas) {
+              this._canvas.style.width = this.designWidth + 'px';
+              this._canvas.style.height = this.designHeight + 'px';
+              this._canvas.style.setProperty('--deck-design-w', this.designWidth + 'px');
+              this._canvas.style.setProperty('--deck-design-h', this.designHeight + 'px');
+              this._fit();
+              this._syncPrintPageRule();
+            }
+          }
+
+          _render() {
+            const style = document.createElement('style');
+            style.textContent = stylesheet;
+
+            const stage = document.createElement('div');
+            stage.className = 'stage';
+
+            const canvas = document.createElement('div');
+            canvas.className = 'canvas';
+            canvas.style.width = this.designWidth + 'px';
+            canvas.style.height = this.designHeight + 'px';
+            canvas.style.setProperty('--deck-design-w', this.designWidth + 'px');
+            canvas.style.setProperty('--deck-design-h', this.designHeight + 'px');
+
+            const slot = document.createElement('slot');
+            slot.addEventListener('slotchange', this._onSlotChange);
+            canvas.appendChild(slot);
+            stage.appendChild(canvas);
+
+            // Tap zones (mobile): left third = back, right third = forward.
+            const tapzones = document.createElement('div');
+            tapzones.className = 'tapzones export-hidden';
+            tapzones.setAttribute('aria-hidden', 'true');
+            const tzBack = document.createElement('div');
+            tzBack.className = 'tapzone tapzone--back';
+            const tzMid = document.createElement('div');
+            tzMid.className = 'tapzone tapzone--mid';
+            tzMid.style.pointerEvents = 'none';
+            const tzFwd = document.createElement('div');
+            tzFwd.className = 'tapzone tapzone--fwd';
+            tzBack.addEventListener('click', this._onTapBack);
+            tzFwd.addEventListener('click', this._onTapForward);
+            tapzones.append(tzBack, tzMid, tzFwd);
+
+            // Overlay: compact, solid black, with clickable controls.
+            const overlay = document.createElement('div');
+            overlay.className = 'overlay export-hidden';
+            overlay.setAttribute('role', 'toolbar');
+            overlay.setAttribute('aria-label', 'Deck controls');
+            overlay.innerHTML = `
+        <button class="btn prev" type="button" aria-label="Previous slide" title="Previous (←)">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg>
+        </button>
+        <span class="count" aria-live="polite"><span class="current">1</span><span class="sep">/</span><span class="total">1</span></span>
+        <button class="btn next" type="button" aria-label="Next slide" title="Next (→)">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>
+        </button>
+        <span class="divider"></span>
+        <button class="btn reset" type="button" aria-label="Reset to first slide" title="Reset (R)">Reset<span class="kbd">R</span></button>
+        <button class="btn presenter" type="button" aria-label="Open presenter view" title="Presenter view (P)">Presenter<span class="kbd">P</span></button>
+      `;
+
+            overlay.querySelector('.prev').addEventListener('click', () => this._go(this._index - 1, 'click'));
+            overlay.querySelector('.next').addEventListener('click', () => this._go(this._index + 1, 'click'));
+            overlay.querySelector('.reset').addEventListener('click', () => this._go(0, 'click'));
+            overlay.querySelector('.presenter').addEventListener('click', () => {
+              window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', bubbles: true }));
+            });
+
+            this._root.append(style, stage, tapzones, overlay);
+            this._canvas = canvas;
+            this._slot = slot;
+            this._overlay = overlay;
+            this._countEl = overlay.querySelector('.current');
+            this._totalEl = overlay.querySelector('.total');
+          }
+
+          /** @page must live in the document stylesheet — it's a no-op inside
+           *  shadow DOM. Inject/update a single <head> style tag so the print
+           *  sheet matches the design size and Save-as-PDF yields one slide per
+           *  page with no margins. */
+          _syncPrintPageRule() {
+            const id = 'deck-stage-print-page';
+            let tag = document.getElementById(id);
+            if (!tag) {
+              tag = document.createElement('style');
+              tag.id = id;
+              document.head.appendChild(tag);
+            }
+            tag.textContent =
+              '@page { size: ' + this.designWidth + 'px ' + this.designHeight + 'px; margin: 0; } ' +
+              '@media print { html, body { margin: 0 !important; padding: 0 !important; background: none !important; overflow: visible !important; height: auto !important; } ' +
+              '* { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }';
+          }
+
+          _onSlotChange() {
+            this._collectSlides();
+            this._restoreIndex();
+            this._applyIndex({ showOverlay: false, broadcast: true, reason: 'init' });
+            this._fit();
+          }
+
+          _collectSlides() {
+            const assigned = this._slot.assignedElements({ flatten: true });
+            this._slides = assigned.filter((el) => {
+              // Skip template/style/script nodes even if someone slots them.
+              const tag = el.tagName;
+              return tag !== 'TEMPLATE' && tag !== 'SCRIPT' && tag !== 'STYLE';
+            });
+
+            this._slides.forEach((slide, i) => {
+              const n = i + 1;
+              // Determine a label for comment flow: prefer explicit data-label,
+              // then an existing data-screen-label, then first heading, else "Slide".
+              let label = slide.getAttribute('data-label');
+              if (!label) {
+                const existing = slide.getAttribute('data-screen-label');
+                if (existing) {
+                  // Strip any leading number the author may have included.
+                  label = existing.replace(/^\s*\d+\s*/, '').trim() || existing;
+                }
+              }
+              if (!label) {
+                const h = slide.querySelector('h1, h2, h3, [data-title]');
+                if (h) label = (h.textContent || '').trim().slice(0, 40);
+              }
+              if (!label) label = 'Slide';
+              slide.setAttribute('data-screen-label', `${pad2(n)} ${label}`);
+
+              // Validation attribute for comment flow / auto-checks.
+              if (!slide.hasAttribute('data-om-validate')) {
+                slide.setAttribute('data-om-validate', VALIDATE_ATTR);
+              }
+
+              slide.setAttribute('data-deck-slide', String(i));
+            });
+
+            if (this._totalEl) this._totalEl.textContent = String(this._slides.length || 1);
+            if (this._index >= this._slides.length) this._index = Math.max(0, this._slides.length - 1);
+          }
+
+          _loadNotes() {
+            const tag = document.getElementById('speaker-notes');
+            if (!tag) { this._notes = []; return; }
+            try {
+              const parsed = JSON.parse(tag.textContent || '[]');
+              if (Array.isArray(parsed)) this._notes = parsed;
+            } catch (e) {
+              console.warn('[deck-stage] Failed to parse #speaker-notes JSON:', e);
+              this._notes = [];
+            }
+          }
+
+          _restoreIndex() {
+            try {
+              const raw = localStorage.getItem(this._storageKey);
+              if (raw != null) {
+                const n = parseInt(raw, 10);
+                if (Number.isFinite(n) && n >= 0 && n < this._slides.length) {
+                  this._index = n;
+                }
+              }
+            } catch (e) { /* ignore */ }
+          }
+
+          _persistIndex() {
+            try { localStorage.setItem(this._storageKey, String(this._index)); }
+            catch (e) { /* ignore */ }
+          }
+
+          _applyIndex({ showOverlay = true, broadcast = true, reason = 'init' } = {}) {
+            if (!this._slides.length) return;
+            const prev = this._prevIndex == null ? -1 : this._prevIndex;
+            const curr = this._index;
+            this._slides.forEach((s, i) => {
+              if (i === curr) s.setAttribute('data-deck-active', '');
+              else s.removeAttribute('data-deck-active');
+            });
+            if (this._countEl) this._countEl.textContent = String(curr + 1);
+            this._persistIndex();
+
+            if (broadcast) {
+              // (1) Legacy: host-window postMessage for speaker-notes renderers.
+              try { window.postMessage({ slideIndexChanged: curr }, '*'); } catch (e) { }
+
+              // (2) In-page CustomEvent on the <deck-stage> element itself.
+              //     Bubbles and composes out of shadow DOM so slide code can listen:
+              //       document.querySelector('deck-stage').addEventListener('slidechange', e => {
+              //         e.detail.index, e.detail.previousIndex, e.detail.total, e.detail.slide, e.detail.reason
+              //       });
+              const detail = {
+                index: curr,
+                previousIndex: prev,
+                total: this._slides.length,
+                slide: this._slides[curr] || null,
+                previousSlide: prev >= 0 ? (this._slides[prev] || null) : null,
+                reason: reason, // 'init' | 'keyboard' | 'click' | 'tap' | 'api'
+              };
+              this.dispatchEvent(new CustomEvent('slidechange', {
+                detail,
+                bubbles: true,
+                composed: true,
+              }));
+            }
+
+            this._prevIndex = curr;
+            if (showOverlay) this._flashOverlay();
+          }
+
+          _flashOverlay() {
+            if (!this._overlay) return;
+            this._overlay.setAttribute('data-visible', '');
+            if (this._hideTimer) clearTimeout(this._hideTimer);
+            this._hideTimer = setTimeout(() => {
+              this._overlay.removeAttribute('data-visible');
+            }, OVERLAY_HIDE_MS);
+          }
+
+          _fit() {
+            if (!this._canvas) return;
+            // PPTX export sets noscale so the DOM capture sees authored-size
+            // geometry — the scaled canvas is in shadow DOM, so the exporter's
+            // resetTransformSelector can't reach .canvas.style.transform directly.
+            if (this.hasAttribute('noscale')) {
+              this._canvas.style.transform = 'none';
+              return;
+            }
+            const vw = window.innerWidth;
+            const vh = window.innerHeight;
+            const s = Math.min(vw / this.designWidth, vh / this.designHeight);
+            this._canvas.style.transform = `scale(${s})`;
+          }
+
+          _onResize() { this._fit(); }
+
+          _onMouseMove() {
+            // Keep overlay visible while mouse moves; hide after idle.
+            this._flashOverlay();
+          }
+
+          _onTapBack(e) {
+            e.preventDefault();
+            this._go(this._index - 1, 'tap');
+          }
+
+          _onTapForward(e) {
+            e.preventDefault();
+            this._go(this._index + 1, 'tap');
+          }
+
+          _onKey(e) {
+            // Ignore when the user is typing.
+            const t = e.target;
+            if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+            if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+            const key = e.key;
+            let handled = true;
+
+            if (key === 'ArrowRight' || key === 'PageDown' || key === ' ' || key === 'Spacebar') {
+              this._go(this._index + 1, 'keyboard');
+            } else if (key === 'ArrowLeft' || key === 'PageUp') {
+              this._go(this._index - 1, 'keyboard');
+            } else if (key === 'Home') {
+              this._go(0, 'keyboard');
+            } else if (key === 'End') {
+              this._go(this._slides.length - 1, 'keyboard');
+            } else if (key === 'r' || key === 'R') {
+              this._go(0, 'keyboard');
+            } else if (/^[0-9]$/.test(key)) {
+              // 1..9 jump to that slide; 0 jumps to 10.
+              const n = key === '0' ? 9 : parseInt(key, 10) - 1;
+              if (n < this._slides.length) this._go(n, 'keyboard');
+            } else {
+              handled = false;
+            }
+
+            if (handled) {
+              e.preventDefault();
+              this._flashOverlay();
+            }
+          }
+
+          _go(i, reason = 'api') {
+            if (!this._slides.length) return;
+            const clamped = Math.max(0, Math.min(this._slides.length - 1, i));
+            if (clamped === this._index) {
+              this._flashOverlay();
+              return;
+            }
+            this._index = clamped;
+            this._applyIndex({ showOverlay: true, broadcast: true, reason });
+          }
+
+          // Public API ------------------------------------------------------------
+
+          /** Current slide index (0-based). */
+          get index() { return this._index; }
+          /** Total slide count. */
+          get length() { return this._slides.length; }
+          /** Programmatically navigate. */
+          goTo(i) { this._go(i, 'api'); }
+          next() { this._go(this._index + 1, 'api'); }
+          prev() { this._go(this._index - 1, 'api'); }
+          reset() { this._go(0, 'api'); }
+        }
+
+        if (!customElements.get('deck-stage')) {
+          customElements.define('deck-stage', DeckStage);
+        }
+      })();
+
+    </script>
+    <script src="https://unpkg.com/react@18.3.1/umd/react.development.js"
+      integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L"
+      crossorigin="anonymous"></script>
+    <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js"
+      integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm"
+      crossorigin="anonymous"></script>
+    <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js"
+      integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y"
+      crossorigin="anonymous"></script>
+
+    <script>
+      window.HTCS_DECK_META = {
+        courseLabel: 'HTCS · Unit 6 · Day 01',
+        deckTitle: 'Hash Functions & Asymmetric Keys',
+        deckLabel: 'Hash Functions & Asymmetric Keys',
+        dayLabel: 'Day 01',
+      };
+    </script>
+    <script src="_shared/htcs-deck-tokens.js"></script>
+    <script src="_shared/htcs-deck-primitives.js"></script>
+    <script src="_shared/htcs-deck-patterns.js"></script>
+    <script src="_shared/htcs-deck-assets.js"></script>
+    <script type="text/babel" data-presets="react">
+      {
+
+        /* global React */
+        // Interactive slides: live SHA-256 playground & click-through Alice/Bob demo.
+
+        const { COLORS, TYPE_SCALE, SPACING, FONTS } = window.HTCS_TOKENS;
+        const { useState, useEffect, useMemo } = React;
+        const { HashBox, PersonSvg, KeyIconSvg, SealedEnvelopeSvg } = window.HTCS_ASSETS;
+        const { DeckButton } = window.HTCS_PRIMITIVES;
+
+        // ──────────────────────────────────────────────────────────────────────────
+        // SHA-256 via Web Crypto. Returns hex string.
+        // ──────────────────────────────────────────────────────────────────────────
+        async function sha256(text) {
+          const enc = new TextEncoder().encode(text);
+          const buf = await crypto.subtle.digest('SHA-256', enc);
+          return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+
+        // Hook that hashes text as it changes (debounce-free; browser is fast).
+        function useHash(text) {
+          const [hash, setHash] = useState('');
+          useEffect(() => {
+            let active = true;
+            sha256(text).then(h => { if (active) setHash(h); });
+            return () => { active = false; };
+          }, [text]);
+          return hash;
+        }
+
+        // ──────────────────────────────────────────────────────────────────────────
+        // Live SHA-256 playground — two text inputs, two hashes, live diff highlight,
+        // plus bit-difference count.
+        // ──────────────────────────────────────────────────────────────────────────
+        function HashPlayground() {
+          const [a, setA] = useState('The quick brown fox jumps over the lazy dog');
+          const [b, setB] = useState('The quick brown fox jumps over the lazy dog.');
+          const hA = useHash(a);
+          const hB = useHash(b);
+
+          const bitDiff = useMemo(() => {
+            if (!hA || !hB) return 0;
+            const bitsA = window.hexToBits(hA);
+            const bitsB = window.hexToBits(hB);
+            let d = 0;
+            for (let i = 0; i < bitsA.length; i++) if (bitsA[i] !== bitsB[i]) d++;
+            return d;
+          }, [hA, hB]);
+
+          const rowStyle = { display: 'flex', gap: 32, alignItems: 'stretch' };
+          const labelStyle = { fontFamily: FONTS.sans, fontSize: 24, letterSpacing: '0.22em', textTransform: 'uppercase', color: COLORS.muted, marginBottom: 14, fontWeight: 500 };
+
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 32, flex: 1 }}>
+              <div style={rowStyle}>
+                {/* Left column — inputs */}
+                <div style={{ flex: '0 0 560px', display: 'flex', flexDirection: 'column', gap: 28 }}>
+                  <div>
+                    <div style={labelStyle}>Input A</div>
+                    <textarea value={a} onChange={e => setA(e.target.value)} rows={3}
+                      style={{
+                        width: '100%', padding: 18, boxSizing: 'border-box',
+                        background: COLORS.paper, border: `1px solid ${COLORS.rule}`,
+                        fontFamily: FONTS.mono, fontSize: 24, color: COLORS.ink,
+                        resize: 'none', outline: 'none',
+                      }} />
+                  </div>
+                  <div>
+                    <div style={labelStyle}>Input B</div>
+                    <textarea value={b} onChange={e => setB(e.target.value)} rows={3}
+                      style={{
+                        width: '100%', padding: 18, boxSizing: 'border-box',
+                        background: COLORS.paper, border: `1px solid ${COLORS.rule}`,
+                        fontFamily: FONTS.mono, fontSize: 24, color: COLORS.ink,
+                        resize: 'none', outline: 'none',
+                      }} />
+                  </div>
+                  <div style={{
+                    fontFamily: FONTS.serif, fontStyle: 'italic', fontSize: 28,
+                    color: COLORS.inkSoft, lineHeight: 1.3, marginTop: 8,
+                  }}>
+                    {bitDiff} of 256 bits flipped ({Math.round(bitDiff / 256 * 100)}%).<br />
+                    Expected for any change: ~50%.
+                  </div>
+                </div>
+
+                {/* Right — hashes */}
+                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 28 }}>
+                  <div>
+                    <div style={labelStyle}>SHA-256(A)</div>
+                    <HashBox value={hA} diffFrom={hB} w="100%" style={{ boxSizing: 'border-box', minHeight: 120 }} />
+                  </div>
+                  <div>
+                    <div style={labelStyle}>SHA-256(B)</div>
+                    <HashBox value={hB} diffFrom={hA} w="100%" style={{ boxSizing: 'border-box', minHeight: 120 }} />
+                  </div>
+                  <div style={{
+                    fontFamily: FONTS.sans, fontSize: 24, color: COLORS.muted,
+                    marginTop: 8, letterSpacing: '0.06em',
+                  }}>
+                    Computed live in your browser via <span style={{ fontFamily: FONTS.mono }}>crypto.subtle.digest()</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        }
+
+        // ──────────────────────────────────────────────────────────────────────────
+        // Alice & Bob interactive — step through the public-key exchange.
+        // ──────────────────────────────────────────────────────────────────────────
+        const AB_STEPS = [
+          { title: 'Bob generates a keypair', text: 'Bob\u2019s computer creates two mathematically linked keys \u2014 one public, one private.' },
+          { title: 'Bob publishes his public key', text: 'Bob posts his public key where anyone can grab it. The private key never leaves his machine.' },
+          { title: 'Alice fetches Bob\u2019s public key', text: 'Alice downloads Bob\u2019s public key. So does Eve \u2014 that\u2019s fine, it\u2019s public.' },
+          { title: 'Alice encrypts her message', text: 'Alice locks the message with Bob\u2019s public key. The public key can lock, but cannot unlock.' },
+          { title: 'Alice sends the sealed message', text: 'The ciphertext travels over the open internet. Eve copies every byte.' },
+          { title: 'Only Bob\u2019s private key opens it', text: 'Bob uses the paired private key to decrypt. Eve has the ciphertext and the public key \u2014 still useless.' },
+        ];
+
+        function AliceBobStage() {
+          const [step, setStep] = useState(0);
+
+          // Positions (SVG coords)
+          const ALICE = [220, 280];
+          const BOB = [1180, 280];
+          const EVE = [700, 110];
+          const WIRE_Y = 520;
+
+          const aliceHasPub = step >= 3;
+          const eveHasPub = step >= 2;
+          const aliceSealed = step >= 3;
+          const messageOnWire = step === 4;
+          const eveHasMessage = step >= 4;
+          const bobHasMessage = step >= 5;
+          const bobOpened = step >= 5;
+
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1, minHeight: 0, justifyContent: 'flex-start' }}>
+              <svg viewBox="0 0 1400 720" width="100%" style={{ flex: '0 1 auto', minHeight: 0, maxHeight: '100%', aspectRatio: '1400 / 720' }} preserveAspectRatio="xMidYMid meet">
+                {/* Eve (top center — watching wire) */}
+                <g transform={`translate(${EVE[0] - 60}, ${EVE[1]})`}>
+                  <PersonSvg name="Eve" />
+                  <text x="60" y="180" textAnchor="middle" fontFamily={FONTS.serif} fontStyle="italic" fontSize="30" fill={COLORS.ink}>Eve</text>
+                </g>
+
+                {/* Alice */}
+                <g transform={`translate(${ALICE[0] - 60}, ${ALICE[1]})`}>
+                  <PersonSvg name="Alice" />
+                  <text x="60" y="180" textAnchor="middle" fontFamily={FONTS.serif} fontStyle="italic" fontSize="30" fill={COLORS.ink}>Alice</text>
+                </g>
+
+                {/* Bob */}
+                <g transform={`translate(${BOB[0] - 60}, ${BOB[1]})`}>
+                  <PersonSvg name="Bob" />
+                  <text x="60" y="180" textAnchor="middle" fontFamily={FONTS.serif} fontStyle="italic" fontSize="30" fill={COLORS.ink}>Bob</text>
+                </g>
+
+                {/* Bob's keypair appearing at step 0 */}
+                {step >= 0 && (
+                  <g transform={`translate(${BOB[0] + 80}, ${BOB[1] - 20})`} style={{ opacity: step >= 1 ? 1 : 1 }}>
+                    <KeyIconSvg kind="public" label="Bob's Public Key" />
+                    <g transform="translate(0, 140)"><KeyIconSvg kind="private" label="Bob's Private Key" /></g>
+                  </g>
+                )}
+
+                {/* Wire */}
+                <line x1={80} y1={WIRE_Y} x2={1320} y2={WIRE_Y} stroke={COLORS.rule} strokeWidth="2" strokeDasharray="4 6" />
+                <text x={700} y={WIRE_Y + 36} textAnchor="middle" fontFamily={FONTS.sans} fontSize="24" letterSpacing="0.24em" fill={COLORS.muted}>OPEN INTERNET</text>
+
+                {/* Bob publishes his public key — centered, "in the open" (step 1) */}
+                {step === 1 && (
+                  <g transform={`translate(632, 380)`}>
+                    <KeyIconSvg kind="public" label="Bob's Public Key" small />
+                  </g>
+                )}
+
+                {/* Public key arrives at Alice — left of Alice (step 2) */}
+                {step === 2 && (
+                  <g transform={`translate(${ALICE[0] - 190}, ${ALICE[1] + 30})`}>
+                    <KeyIconSvg kind="public" label="Bob's Public Key" small />
+                  </g>
+                )}
+
+                {/* Alice holds Bob's public key — to her left, body-aligned */}
+                {aliceHasPub && (
+                  <g transform={`translate(${ALICE[0] - 190}, ${ALICE[1] + 30})`}>
+                    <KeyIconSvg kind="public" label="Bob's Public Key" small />
+                  </g>
+                )}
+
+                {/* Eve keeps a copy of the ciphertext — left of Eve, body-aligned (step 5+) */}
+                {eveHasMessage && (
+                  <g transform={`translate(${EVE[0] - 220}, ${EVE[1] + 30})`}>
+                    <SealedEnvelopeSvg />
+                  </g>
+                )}
+
+                {/* Eve keeps a copy of Bob's public key — right of Eve, body-aligned (step 3+) */}
+                {eveHasPub && (
+                  <g transform={`translate(${EVE[0] + 100}, ${EVE[1] + 30})`}>
+                    <KeyIconSvg kind="public" label="Bob's Public Key" small />
+                  </g>
+                )}
+
+                {/* Sealed message near Alice */}
+                {aliceSealed && !messageOnWire && !bobHasMessage && (
+                  <g transform={`translate(${ALICE[0] + 100}, ${ALICE[1] + 60})`}>
+                    <SealedEnvelopeSvg />
+                  </g>
+                )}
+
+                {/* Sealed message traveling the wire */}
+                {messageOnWire && (
+                  <g transform={`translate(${700 - 60}, ${WIRE_Y - 120})`}>
+                    <SealedEnvelopeSvg />
+                  </g>
+                )}
+
+                {/* Bob holds message */}
+                {bobHasMessage && !bobOpened && (
+                  <g transform={`translate(${BOB[0] - 180}, ${BOB[1] + 60})`}>
+                    <SealedEnvelopeSvg />
+                  </g>
+                )}
+
+                {/* Bob opened the message — DocCard styled to match slide 24 */}
+                {bobOpened && (
+                  <g transform={`translate(${BOB[0] - 260}, ${BOB[1]})`}>
+                    <rect x="0" y="0" width="180" height="240" fill={COLORS.paper} stroke={COLORS.rule} strokeWidth="1" />
+                    {/* dog-ear */}
+                    <polygon points="158,0 180,0 180,22" fill={COLORS.rule} />
+                    {/* plaintext message */}
+                    <text x="22" y="62" fontFamily={FONTS.mono} fontSize="24" fill={COLORS.ink}>&quot;Hello,</text>
+                    <text x="22" y="92" fontFamily={FONTS.mono} fontSize="24" fill={COLORS.ink}>Bob.&quot;</text>
+                    {/* foot rule + label */}
+                    <line x1="22" y1="200" x2="158" y2="200" stroke={COLORS.ruleFaint} strokeWidth="1" />
+                    <text x="22" y="222" fontFamily={FONTS.mono} fontSize="14" fill={COLORS.muted}>plaintext &#10003;</text>
+                  </g>
+                )}
+
+              </svg>
+
+              {/* Step narration + controls */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 24, borderTop: `1px solid ${COLORS.rule}`, paddingTop: 12 }}>
+                <div style={{ fontFamily: FONTS.serif, fontStyle: 'italic', fontSize: 24, color: COLORS.accent, minWidth: 60 }}>
+                  {step + 1}/{AB_STEPS.length}
+                </div>
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontFamily: FONTS.serif, fontSize: 32, color: COLORS.ink, marginBottom: 6 }}>{AB_STEPS[step].title}</div>
+                  <div style={{ fontFamily: FONTS.serif, fontSize: 24, color: COLORS.inkSoft, lineHeight: 1.4 }}>{AB_STEPS[step].text}</div>
+                </div>
+                <div style={{ display: 'flex', gap: 10 }}>
+                  <DeckButton tone="ghost" onClick={() => setStep(s => Math.max(0, s - 1))} disabled={step === 0}>← Back</DeckButton>
+                  <DeckButton onClick={() => setStep(s => Math.min(AB_STEPS.length - 1, s + 1))} disabled={step === AB_STEPS.length - 1}>Next →</DeckButton>
+                  <DeckButton tone="ghost" onClick={() => setStep(0)}>Reset</DeckButton>
+                </div>
+              </div>
+            </div>
+          );
+        }
+
+        Object.assign(window, { HashPlayground, AliceBobStage, sha256, useHash });
+      }
+    </script>
+    <script type="text/babel" data-presets="react">
+      {
+
+        /* global React */
+        // Parts 01 & 02 — Hash Functions (theory) and Hashes in the wild (apps).
+        // Slides 1–17: Cover, Agenda, Part 01 divider + 9 theory slides + Playground,
+        // Part 02 divider + Passwords / Git / TLS.
+
+        const { COLORS, TYPE_SCALE, SPACING, FONTS } = window.HTCS_TOKENS;
+        const {
+          SlideFrame, Eyebrow, Title, Subtitle, Body, Rule, Mono, Numeral, Callout,
+          DocCard, HashBox, HashPipeline, BitGrid, hexToBits,
+          HashPlayground,
+        } = window;
+
+        // ── 01 · Cover ─────────────────────────────────────────────────────────────
+        function SlideCover() {
+          return (
+            <SlideFrame variant="bleed" footer={false} pad={false}>
+              {/* Large navy block to the right */}
+              <div style={{ position: 'absolute', inset: 0, display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
+                <div style={{ padding: `${SPACING.paddingTop}px ${SPACING.paddingX}px`, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                  <div>
+                    <div style={{ fontFamily: FONTS.sans, fontSize: 24, letterSpacing: '0.28em', textTransform: 'uppercase', color: COLORS.accent, marginBottom: 32 }}>Honors Topics in Computer Science</div>
+                    <div style={{ fontFamily: FONTS.serif, fontStyle: 'italic', fontSize: 40, color: COLORS.inkSoft, marginBottom: 28 }}>Day 01</div>
+                    <Title size="titleLg" style={{ fontSize: 110, lineHeight: 0.98 }}>
+                      Hash Functions<br />
+                      <span style={{ fontStyle: 'italic', color: COLORS.accent }}>&amp;</span> Asymmetric Keys
+                    </Title>
+                    <Subtitle style={{ fontSize: 38, marginTop: 40 }}>
+                      Two mathematical tools that hold up the entire internet.
+                    </Subtitle>
+                  </div>
+                  <div style={{ display: 'flex', gap: 48, fontFamily: FONTS.sans, fontSize: 24, letterSpacing: '0.2em', textTransform: 'uppercase', color: COLORS.muted }}>
+                    <span>HTCS · Unit 6 · Day 01</span>
+
+                    <span>lecture + demo</span>
+                  </div>
+                </div>
+                <div style={{ background: COLORS.ink, position: 'relative', overflow: 'hidden' }}>
+                  {/* Typographic hash wall */}
+                  <div style={{ position: 'absolute', top: 60, left: 60, right: 60, bottom: 260, color: 'rgba(245,239,227,0.16)', fontFamily: FONTS.mono, fontSize: 26, lineHeight: 1.55, letterSpacing: '-0.01em', wordBreak: 'break-all', overflow: 'hidden' }}>
+                    {Array.from({ length: 10 }).map((_, i) => (
+                      <div key={i} style={{ color: i === 4 ? COLORS.gold : 'rgba(245,239,227,0.18)' }}>
+                        {'a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3'.slice((i * 3) % 32) + 'b2c8f'.repeat(3)}
+                      </div>
+                    ))}
+                  </div>
+                  <div style={{ position: 'absolute', bottom: 60, left: 60, right: 60, borderTop: `1px solid rgba(245,239,227,0.35)`, paddingTop: 24, color: COLORS.paper, fontFamily: FONTS.serif, fontStyle: 'italic', fontSize: 32, lineHeight: 1.3, background: COLORS.ink }}>
+                    &ldquo;Every commit you push, every password you save, every&nbsp;site you visit. Each one starts with a hash.&rdquo;
+                  </div>
+                </div>
+              </div>
+            </SlideFrame>
+          );
+        }
+
+        // ── 02 · Agenda ───────────────────────────────────────────────────────────
+        function SlideAgenda() {
+          const items = [
+            ['01', 'What is a hash function?', 'And what five properties make one trustworthy?'],
+            ['02', 'Where are hashes already in your life?', 'Passwords, Git, TLS, downloads.'],
+            ['03', 'How do two strangers share a secret?', 'The problem that asymmetric keys solve.'],
+            ['04', 'How does it all fit together?', 'Signatures, certificates, the HTTPS handshake.'],
+          ];
+          return (
+            <SlideFrame>
+              <Eyebrow>Today&rsquo;s agenda</Eyebrow>
+              <Title>Four questions <span style={{ fontStyle: 'italic' }}>about cryptography.</span></Title>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: `${SPACING.sectionGap}px 80px`, marginTop: 80, flex: 1 }}>
+                {items.map(([n, head, sub]) => (
+                  <div key={n} style={{ display: 'grid', gridTemplateColumns: '100px 1fr', gap: 28, alignItems: 'start' }}>
+                    <Numeral n={n} />
+                    <div>
+                      <div style={{ fontFamily: FONTS.serif, fontSize: TYPE_SCALE.titleSm, color: COLORS.ink, lineHeight: 1.1, marginBottom: 12 }}>{head}</div>
+                      <Body>{sub}</Body>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </SlideFrame>
+          );
+        }
+
+        // ── 03 · Part 01 divider ───────────────────────────────────────────────────
+        function SlidePart1Divider() {
+          return (
+            <SlideFrame variant="ink" footer={false}>
+              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+                <div style={{ fontFamily: FONTS.sans, fontSize: 26, letterSpacing: '0.32em', textTransform: 'uppercase', color: COLORS.gold, marginBottom: 36 }}>Part 01</div>
+                <Title color={COLORS.paper} size="display" style={{ lineHeight: 0.95, fontSize: 180 }}>
+                  Hash<br />Functions.
+                </Title>
+                <Subtitle color="rgba(245,239,227,0.75)" style={{ fontSize: 40, marginTop: 48, maxWidth: 1100 }}>
+                  What a hash function <em>is</em>, and the five properties that make one trustworthy.
+                </Subtitle>
+              </div>
+            </SlideFrame>
+          );
+        }
+
+        // ── 04 · What a hash function is ───────────────────────────────────────────
+        function SlideWhatIsHash() {
+          return (
+            <SlideFrame>
+              <Eyebrow>Definition</Eyebrow>
+              <Title>A hash function turns <span style={{ fontStyle: 'italic', color: COLORS.accent }}>any</span> input into a fixed-length fingerprint.</Title>
+              <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', marginTop: 40 }}>
+                <HashPipeline digest="a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3" />
+              </div>
+              <Body size="bodyLg" style={{ maxWidth: 1400, marginTop: 'auto', marginBottom: 40 }}>
+                The input can be a single character or a 4&nbsp;GB video. The output is always the same size: 256 bits, or 64 hex characters. Feed in the same input tomorrow and you get the same digest back.
+              </Body>
+            </SlideFrame>
+          );
+        }
+
+        // ── 05 · Deterministic ─────────────────────────────────────────────────────
+        function SlideDeterministic() {
+          const sample = 'a665a45920422f9d417e4867efdc4fb8';
+          return (
+            <SlideFrame>
+              <Eyebrow>Property 1 · Deterministic</Eyebrow>
+              <Title>Same input, <span style={{ fontStyle: 'italic' }}>same hash,</span> every time.</Title>
+              <div style={{ display: 'flex', gap: 60, alignItems: 'center', justifyContent: 'center', marginTop: 80, flex: 1 }}>
+                {['Alice on Monday', 'Alice on Tuesday', 'Bob on Friday'].map((who, i) => (
+                  <div key={i} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 24 }}>
+                    <DocCard w={200} h={250} label={'"hello"'} foot={who} />
+                    <div style={{ fontFamily: FONTS.serif, fontStyle: 'italic', fontSize: 32, color: COLORS.accent }}>↓ H(x)</div>
+                    <div style={{ padding: '14px 18px', background: COLORS.ink, color: COLORS.paper, fontFamily: FONTS.mono, fontSize: 24, letterSpacing: '-0.01em' }}>{sample}…</div>
+                  </div>
+                ))}
+              </div>
+              <Body size="bodyLg" style={{ marginTop: 'auto', marginBottom: 40, maxWidth: 1400 }}>
+                No randomness, no timestamps, no per-run salt baked into the function itself. This is what makes a hash usable as a <em>fingerprint</em>: two people, two machines, two continents: they all produce the same digest for the same bytes.
+              </Body>
+            </SlideFrame>
+          );
+        }
+
+        // ── 06 · Avalanche ─────────────────────────────────────────────────────────
+        function SlideAvalanche() {
+          const hashA = 'b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9'; // "hello"
+          const hashB = '5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03'; // "hell0"
+          return (
+            <SlideFrame>
+              <Eyebrow>Property 2 · Avalanche</Eyebrow>
+              <Title>Change <span style={{ fontStyle: 'italic' }}>one character</span> and the whole hash flips.</Title>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 80, marginTop: 50, flex: 1, alignItems: 'center' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+                  <div>
+                    <div style={{ fontFamily: FONTS.sans, fontSize: 24, letterSpacing: '0.2em', textTransform: 'uppercase', color: COLORS.muted, marginBottom: 10 }}>Input A</div>
+                    <div style={{ padding: 20, background: COLORS.paper, border: `1px solid ${COLORS.rule}`, fontFamily: FONTS.mono, fontSize: 28 }}>"hell<span style={{ color: COLORS.ink }}>o</span>"</div>
+                  </div>
+                  <HashBox value={hashA} label="SHA-256(A)" />
+                  <div>
+                    <div style={{ fontFamily: FONTS.sans, fontSize: 24, letterSpacing: '0.2em', textTransform: 'uppercase', color: COLORS.muted, marginBottom: 10 }}>Input B · one character different</div>
+                    <div style={{ padding: 20, background: COLORS.paper, border: `1px solid ${COLORS.rule}`, fontFamily: FONTS.mono, fontSize: 28 }}>"hell<span style={{ color: COLORS.accent, background: 'rgba(168,52,30,0.12)', padding: '0 4px' }}>0</span>"</div>
+                  </div>
+                  <HashBox value={hashB} diffFrom={hashA} label="SHA-256(B)" />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 24 }}>
+                  <BitGrid hexA={hashA} hexB={hashB} cols={16} dot={28} gap={6} />
+                  <div style={{ fontFamily: FONTS.serif, fontStyle: 'italic', fontSize: 28, color: COLORS.inkSoft, textAlign: 'center', maxWidth: 520, lineHeight: 1.3 }}>
+                    Each red square is a <span style={{ color: COLORS.accent }}>flipped bit</span>. About half of them change, as if the input had been replaced with random noise.
+                  </div>
+                </div>
+              </div>
+            </SlideFrame>
+          );
+        }
+
+        // ── 07 · One-way ───────────────────────────────────────────────────────────
+        function SlideOneWay() {
+          return (
+            <SlideFrame>
+              <Eyebrow>Property 3 · Pre-image resistance</Eyebrow>
+              <Title>Hashes are <span style={{ fontStyle: 'italic', color: COLORS.accent }}>one-way.</span></Title>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 60, flex: 1, marginTop: 30 }}>
+                <DocCard w={240} h={300} label='"correct horse\nbattery staple"' foot="original" />
+                <div style={{ fontFamily: FONTS.serif, fontSize: 48, color: COLORS.ink }}>→</div>
+                <HashBox value="c4bbcb1fbec99d65bf59d85c8cb62ee2" label="hash" w={420} />
+                <div style={{ fontFamily: FONTS.serif, fontSize: 48, color: COLORS.accent, transform: 'rotate(180deg)' }}>→</div>
+                <div style={{ width: 240, height: 300, border: `2px dashed ${COLORS.accent}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: FONTS.serif, fontStyle: 'italic', fontSize: 32, color: COLORS.accent, textAlign: 'center', padding: 20, lineHeight: 1.2 }}>
+                  No&nbsp;path&nbsp;back.
+                </div>
+              </div>
+              <Body size="bodyLg" style={{ marginTop: 'auto', marginBottom: 40, maxWidth: 1500 }}>
+                Given a digest, there is <em>no algorithm</em> that recovers the input, not because we haven't found one, but because the hash destroys information on purpose. The only attack is to guess inputs and hash them until one matches.
+              </Body>
+            </SlideFrame>
+          );
+        }
+
+        // ── 08 · Collision resistance ──────────────────────────────────────────────
+        function SlideCollision() {
+          return (
+            <SlideFrame>
+              <Eyebrow>Property 4 · Collision resistance</Eyebrow>
+              <Title>No two inputs should ever map to the <span style={{ fontStyle: 'italic' }}>same</span> digest.</Title>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: 60, flex: 1, marginTop: 40 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 24 }}>
+                  <DocCard w={240} h={280} label={'"invoice\n$100.00"'} foot="document A" />
+                  <HashBox value="9c56cc51b374c3ba189210d5b6d4bf57" w={360} />
+                </div>
+                <div style={{ fontFamily: FONTS.serif, fontStyle: 'italic', fontSize: 180, color: COLORS.accent, lineHeight: 1 }}>≠</div>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 24 }}>
+                  <DocCard w={240} h={280} label={'"invoice\n$10,000.00"'} foot="document B" />
+                  <HashBox value="c89a7a1d8ff5e2e0b94d2db64b1d90f7" w={360} />
+                </div>
+              </div>
+              <Body size="bodyLg" style={{ marginTop: 'auto', marginBottom: 40, maxWidth: 1500 }}>
+                With 2<sup>256</sup> possible outputs, finding any pair of inputs that collide should take <em>longer than the age of the universe</em>. If you can find one, the function is considered broken. system relying on it is broken too.
+              </Body>
+            </SlideFrame>
+          );
+        }
+
+        // ── 09 · Fast + hard to break ──────────────────────────────────────────────
+        function SlideFastHard() {
+          return (
+            <SlideFrame>
+              <Eyebrow>Property 5 · Efficient yet unbreakable</Eyebrow>
+              <Title>Fast to compute, <span style={{ fontStyle: 'italic' }}>impossibly</span> slow to reverse.</Title>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 80, marginTop: 60, flex: 1 }}>
+                <div style={{ borderTop: `1px solid ${COLORS.rule}`, paddingTop: 32 }}>
+                  <div style={{ fontFamily: FONTS.sans, fontSize: 24, letterSpacing: '0.24em', textTransform: 'uppercase', color: COLORS.ok, marginBottom: 18 }}>Forward direction</div>
+                  <div style={{ fontFamily: FONTS.serif, fontSize: 120, color: COLORS.ink, lineHeight: 1 }}>&lt; 1 μs</div>
+                  <Body size="bodyLg" style={{ marginTop: 24 }}>
+                    Hashing a megabyte of data on your laptop takes microseconds. A modern CPU computes hundreds of millions of SHA-256 digests per second.
+                  </Body>
+                </div>
+                <div style={{ borderTop: `1px solid ${COLORS.rule}`, paddingTop: 32 }}>
+                  <div style={{ fontFamily: FONTS.sans, fontSize: 24, letterSpacing: '0.24em', textTransform: 'uppercase', color: COLORS.accent, marginBottom: 18 }}>Reverse direction</div>
+                  <div style={{ fontFamily: FONTS.serif, fontSize: 120, color: COLORS.ink, lineHeight: 1 }}>≈ 10<sup>60</sup> yr</div>
+                  <Body size="bodyLg" style={{ marginTop: 24 }}>
+                    Brute-forcing a SHA-256 pre-image requires trying ~2<sup>256</sup> inputs. Even with every computer on Earth, we finish long after the sun burns out.
+                  </Body>
+                </div>
+              </div>
+            </SlideFrame>
+          );
+        }
+
+        // ── 10 · Five properties summary ───────────────────────────────────────────
+        function SlideFiveProperties() {
+          const props = [
+            ['Deterministic', 'Same input → same hash, forever.'],
+            ['Fast', 'Computable in microseconds.'],
+            ['Pre-image resistant', 'Digest doesn\u2019t reveal input.'],
+            ['Collision resistant', 'No two inputs share a digest.'],
+            ['Avalanche', 'A one-bit change flips ~half the output.'],
+          ];
+          return (
+            <SlideFrame>
+              <Eyebrow>The checklist</Eyebrow>
+              <Title>Five properties define a <span style={{ fontStyle: 'italic' }}>cryptographic</span> hash.</Title>
+              <div style={{ marginTop: 60, flex: 1, display: 'flex', flexDirection: 'column', gap: 0 }}>
+                {props.map(([name, desc], i) => (
+                  <div key={name} style={{ display: 'grid', gridTemplateColumns: '120px 1fr 1.5fr', gap: 40, alignItems: 'center', padding: '28px 0', borderTop: `1px solid ${COLORS.rule}`, borderBottom: i === props.length - 1 ? `1px solid ${COLORS.rule}` : 'none' }}>
+                    <Numeral n={i + 1} />
+                    <div style={{ fontFamily: FONTS.serif, fontSize: TYPE_SCALE.titleSm, color: COLORS.ink }}>{name}</div>
+                    <Body size="bodyLg" color={COLORS.inkSoft}>{desc}</Body>
+                  </div>
+                ))}
+              </div>
+            </SlideFrame>
+          );
+        }
+
+        // ── 11 · Not every hash is cryptographic ───────────────────────────────────
+        function SlideNotAllCrypto() {
+          const rows = [
+            ['CRC-32', 'integrity (transit errors)', 'cryptographic', false],
+            ['Adler-32', 'zlib checksums', 'cryptographic', false],
+            ['MurmurHash', 'hash tables, Bloom filters', 'cryptographic', false],
+            ['MD5', 'legacy checksums only', 'cryptographic', false],
+            ['SHA-1', 'legacy; Git internals', 'cryptographic', false],
+            ['SHA-256', 'TLS, signatures, Bitcoin', 'cryptographic', true],
+            ['SHA-3', 'modern cryptography', 'cryptographic', true],
+            ['BLAKE3', 'modern, fast, parallelizable', 'cryptographic', true],
+          ];
+          return (
+            <SlideFrame>
+              <Eyebrow>Not all hashes are equal</Eyebrow>
+              <Title>Most hash functions are <span style={{ fontStyle: 'italic' }}>not</span> cryptographic.</Title>
+              <div style={{ marginTop: 50, flex: 1 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '2fr 3fr 1.2fr', gap: 20, padding: '16px 0', borderBottom: `2px solid ${COLORS.ink}`, fontFamily: FONTS.sans, fontSize: 24, letterSpacing: '0.2em', textTransform: 'uppercase', color: COLORS.muted }}>
+                  <span>Algorithm</span><span>Designed for</span><span>Crypto-safe?</span>
+                </div>
+                {rows.map(([name, use, _label, safe]) => (
+                  <div key={name} style={{ display: 'grid', gridTemplateColumns: '2fr 3fr 1.2fr', gap: 20, padding: '20px 0', borderBottom: `1px solid ${COLORS.ruleFaint}`, alignItems: 'center' }}>
+                    <div style={{ fontFamily: FONTS.mono, fontSize: 28, color: COLORS.ink }}>{name}</div>
+                    <div style={{ fontFamily: FONTS.serif, fontSize: 26, color: COLORS.inkSoft, fontStyle: 'italic' }}>{use}</div>
+                    <div style={{ fontFamily: FONTS.sans, fontSize: 24, letterSpacing: '0.1em', textTransform: 'uppercase', color: safe ? COLORS.ok : COLORS.accent }}>
+                      {safe ? '✓ yes' : '✗ no'}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </SlideFrame>
+          );
+        }
+
+        // ── 12 · MD5 / SHA-1 broken ────────────────────────────────────────────────
+        function SlideBroken() {
+          return (
+            <SlideFrame>
+              <Eyebrow color={COLORS.accent}>History · the graveyard</Eyebrow>
+              <Title>MD5 and SHA-1 are <span style={{ fontStyle: 'italic', color: COLORS.accent }}>broken.</span> Don&rsquo;t use them.</Title>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 60, marginTop: 60, flex: 1 }}>
+                <div style={{ borderLeft: `4px solid ${COLORS.accent}`, paddingLeft: 32 }}>
+                  <div style={{ fontFamily: FONTS.mono, fontSize: 48, color: COLORS.ink, marginBottom: 12 }}>MD5</div>
+                  <div style={{ fontFamily: FONTS.serif, fontStyle: 'italic', fontSize: 26, color: COLORS.muted, marginBottom: 28 }}>introduced 1992 · broken 2004</div>
+                  <Body size="bodyLg">
+                    Collisions can be produced in <em>seconds</em> on a laptop. Researchers used MD5 collisions to forge a rogue Certificate Authority in 2008.
+                  </Body>
+                </div>
+                <div style={{ borderLeft: `4px solid ${COLORS.accent}`, paddingLeft: 32 }}>
+                  <div style={{ fontFamily: FONTS.mono, fontSize: 48, color: COLORS.ink, marginBottom: 12 }}>SHA-1</div>
+                  <div style={{ fontFamily: FONTS.serif, fontStyle: 'italic', fontSize: 26, color: COLORS.muted, marginBottom: 28 }}>introduced 1995 · broken 2017</div>
+                  <Body size="bodyLg">
+                    Google&rsquo;s SHAttered attack produced two PDFs with the same SHA-1 digest. Browsers and Git have been migrating away ever since.
+                  </Body>
+                </div>
+              </div>
+              <Callout kicker="Rule of thumb" style={{ marginTop: 50 }}>
+                For anything that needs to be <em>safe today</em>, reach for SHA-256, SHA-3, or BLAKE3.
+              </Callout>
+            </SlideFrame>
+          );
+        }
+
+        // ── Part 02 divider ────────────────────────────────────────────────────────
+        function SlidePart2Divider() {
+          return (
+            <SlideFrame variant="ink" footer={false}>
+              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+                <div style={{ fontFamily: FONTS.sans, fontSize: 26, letterSpacing: '0.32em', textTransform: 'uppercase', color: COLORS.gold, marginBottom: 36 }}>Part 02</div>
+                <Title color={COLORS.paper} size="display" style={{ lineHeight: 0.95, fontSize: 180 }}>
+                  Hashes in<br />the wild.
+                </Title>
+                <Subtitle color="rgba(245,239,227,0.75)" style={{ fontSize: 40, marginTop: 48, maxWidth: 1100 }}>
+                  Where the same five properties already protect your passwords, your code, <span style={{ color: COLORS.gold }}>and</span> every site you visit.
+                </Subtitle>
+              </div>
+            </SlideFrame>
+          );
+        }
+
+        // ── 13 · Password storage ──────────────────────────────────────────────────
+        function SlidePasswords() {
+          return (
+            <SlideFrame>
+              <Eyebrow>Application · Password storage</Eyebrow>
+              <Title>Your password is never stored. Only its <span style={{ fontStyle: 'italic' }}>shadow</span> is.</Title>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 80, marginTop: 50, flex: 1, alignItems: 'start' }}>
+                <div>
+                  <div style={{ fontFamily: FONTS.sans, fontSize: 24, letterSpacing: '0.22em', textTransform: 'uppercase', color: COLORS.muted, marginBottom: 18 }}>At signup</div>
+                  <Body size="bodyLg" style={{ marginBottom: 24 }}>You type <Mono>hunter2</Mono>. The server hashes it and stores the digest.</Body>
+                  <div style={{ background: COLORS.ink, color: COLORS.paper, padding: 24, fontFamily: FONTS.mono, fontSize: 24, lineHeight: 1.6 }}>
+                    <span style={{ color: 'rgba(245,239,227,0.5)' }}>&gt; INSERT INTO users</span><br />
+                    <span style={{ color: 'rgba(245,239,227,0.5)' }}>  (email, pw_hash) VALUES</span><br />
+                    <span>  ('alice@…',</span><br />
+                    <span style={{ color: COLORS.gold }}>   'f52fbd32b2b3…');</span>
+                  </div>
+                </div>
+                <div>
+                  <div style={{ fontFamily: FONTS.sans, fontSize: 24, letterSpacing: '0.22em', textTransform: 'uppercase', color: COLORS.muted, marginBottom: 18 }}>At login</div>
+                  <Body size="bodyLg" style={{ marginBottom: 24 }}>The server hashes what you typed and compares digests. If they match, you&rsquo;re in.</Body>
+                  <div style={{ background: COLORS.ink, color: COLORS.paper, padding: 24, fontFamily: FONTS.mono, fontSize: 24, lineHeight: 1.6 }}>
+                    <span>  if (</span><span style={{ color: COLORS.gold }}>hash(input)</span><br />
+                    <span>      ==</span> <span style={{ color: COLORS.gold }}>stored_hash</span><span>) {'{'}</span><br />
+                    <span>    grant_access();</span><br />
+                    <span>  {'}'}</span>
+                  </div>
+                </div>
+              </div>
+              <Callout kicker="Why this matters" style={{ marginTop: 'auto', marginBottom: 40 }}>
+                A stolen database leaks <em>hashes</em>, not passwords. Even the engineers who wrote the server never see <Mono>hunter2</Mono>.
+              </Callout>
+            </SlideFrame>
+          );
+        }
+
+        // ── 14 · Git ───────────────────────────────────────────────────────────────
+        function SlideGit() {
+          return (
+            <SlideFrame>
+              <Eyebrow>Application · Git</Eyebrow>
+              <Title>Every Git commit is <span style={{ fontStyle: 'italic' }}>named</span> by its hash.</Title>
+              <div style={{ display: 'flex', gap: 60, flex: 1, marginTop: 50 }}>
+                <div style={{ flex: 1, background: COLORS.ink, color: COLORS.paper, padding: 40, fontFamily: FONTS.mono, fontSize: 24, lineHeight: 1.55 }}>
+                  <div style={{ color: 'rgba(245,239,227,0.5)', marginBottom: 20 }}>$ git log --oneline</div>
+                  <div><span style={{ color: COLORS.gold }}>a1b2c3d</span> Add two-factor auth</div>
+                  <div><span style={{ color: COLORS.gold }}>f4e5d6a</span> Fix session expiry bug</div>
+                  <div><span style={{ color: COLORS.gold }}>7b8c9d0</span> Refactor auth middleware</div>
+                  <div><span style={{ color: COLORS.gold }}>e3f2a1b</span> Initial commit</div>
+                  <div style={{ marginTop: 32, color: 'rgba(245,239,227,0.5)' }}>$ git cat-file commit a1b2c3d | sha1sum</div>
+                  <div style={{ color: COLORS.gold }}>a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0</div>
+                </div>
+                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 32 }}>
+                  <Body size="bodyLg">
+                    A commit&rsquo;s ID <em>is</em> the SHA-1 of its contents: the tree, parent pointers, author, message.
+                  </Body>
+                  <Body size="bodyLg">
+                    If even one byte of history changed, every commit that followed would get a new name. The chain <em>is</em> the integrity check.
+                  </Body>
+                  <Callout kicker="In practice">
+                    You can&rsquo;t silently rewrite the past in Git. Altering an old commit invalidates every ID that came after it.
+                  </Callout>
+                </div>
+              </div>
+            </SlideFrame>
+          );
+        }
+
+        // ── 15 · TLS / downloads ───────────────────────────────────────────────────
+        function SlideTLS() {
+          return (
+            <SlideFrame>
+              <Eyebrow>Application · TLS &amp; downloads</Eyebrow>
+              <Title>Hashes <span style={{ fontStyle: 'italic' }}>seal</span> every message you send online.</Title>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 60, marginTop: 60, flex: 1 }}>
+                <div>
+                  <div style={{ fontFamily: FONTS.sans, fontSize: 24, letterSpacing: '0.22em', textTransform: 'uppercase', color: COLORS.muted, marginBottom: 20 }}>TLS · every HTTPS request</div>
+                  <Body size="bodyLg" style={{ marginBottom: 28 }}>
+                    Each packet carries a <em>MAC</em>, a keyed hash over its contents. If a single bit is tampered with in transit, the MAC stops matching and the connection is torn down.
+                  </Body>
+                  <div style={{ background: COLORS.paper, border: `1px solid ${COLORS.rule}`, padding: 24, fontFamily: FONTS.mono, fontSize: 24, color: COLORS.ink }}>
+                    packet = ciphertext &#124;&#124; H(key, ciphertext)
+                  </div>
+                </div>
+                <div>
+                  <div style={{ fontFamily: FONTS.sans, fontSize: 24, letterSpacing: '0.22em', textTransform: 'uppercase', color: COLORS.muted, marginBottom: 20 }}>Downloads · integrity</div>
+                  <Body size="bodyLg" style={{ marginBottom: 28 }}>
+                    When a mirror hands you a file, the publisher also gives you its hash. You hash what you got and compare: that&rsquo;s how you know the bits didn&rsquo;t get swapped.
+                  </Body>
+                  <div style={{ background: COLORS.paper, border: `1px solid ${COLORS.rule}`, padding: 24, fontFamily: FONTS.mono, fontSize: 24, color: COLORS.ink, lineHeight: 1.5 }}>
+                    ubuntu-24.04.iso<br />
+                    <span style={{ color: COLORS.accent }}>SHA256:</span> a4acfda10b18da5<br />
+                    <span style={{ color: COLORS.accent }}>       </span> 0f815e09e7cbce9d7…
+                  </div>
+                </div>
+              </div>
+            </SlideFrame>
+          );
+        }
+
+        // ── 16 · Live SHA-256 playground ──────────────────────────────────────────
+        function SlidePlayground() {
+          return (
+            <SlideFrame>
+              <Eyebrow>Interactive · try it</Eyebrow>
+              <Title style={{ fontSize: 64 }}>Type anything. Watch the <span style={{ fontStyle: 'italic' }}>digest</span> move.</Title>
+              <div style={{ marginTop: 40, flex: 1, display: 'flex' }}>
+                <HashPlayground />
+              </div>
+            </SlideFrame>
+          );
+        }
+
+        Object.assign(window, {
+          SlideCover, SlideAgenda, SlidePart1Divider, SlideWhatIsHash, SlideDeterministic,
+          SlideAvalanche, SlideOneWay, SlideCollision, SlideFastHard, SlideFiveProperties,
+          SlideNotAllCrypto, SlideBroken, SlidePart2Divider, SlidePasswords, SlideGit, SlideTLS, SlidePlayground,
+        });
+
+
+      }
+    </script>
+    <script type="text/babel" data-presets="react">
+      {
+
+        /* global React */
+        // Parts 03 & 04 — Asymmetric Keys (the exchange) and Putting it together
+        // (signatures + HTTPS). Slides 18–34: Part 03 divider + Alice/Bob exchange +
+        // interactive demo, Part 04 divider + Swap keys / Signatures / HTTPS / Mental
+        // model, Recap, Next class.
+
+        const { COLORS, TYPE_SCALE, SPACING, FONTS } = window.HTCS_TOKENS;
+        const {
+          SlideFrame, Eyebrow, Title, Subtitle, Body, Rule, Mono, Numeral, Callout,
+          Person, KeyIcon, Padlock, Envelope, DocCard, HashBox,
+          AliceBobStage,
+        } = window;
+
+        // ── Part 03 divider ────────────────────────────────────────────────────────
+        function SlidePart3Divider() {
+          return (
+            <SlideFrame variant="ink" footer={false}>
+              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+                <div style={{ fontFamily: FONTS.sans, fontSize: 26, letterSpacing: '0.32em', textTransform: 'uppercase', color: COLORS.gold, marginBottom: 36 }}>Part 03</div>
+                <Title color={COLORS.paper} size="display" style={{ lineHeight: 0.95, fontSize: 180 }}>
+                  Asymmetric<br />Keys.
+                </Title>
+                <Subtitle color="rgba(245,239,227,0.75)" style={{ fontSize: 40, marginTop: 48, maxWidth: 1100 }}>
+                  How two strangers on the open internet share a secret without ever meeting.
+                </Subtitle>
+              </div>
+            </SlideFrame>
+          );
+        }
+
+        // ── 18 · Meet Alice & Bob ──────────────────────────────────────────────────
+        function SlideMeetAB() {
+          return (
+            <SlideFrame>
+              <Eyebrow>The setup</Eyebrow>
+              <Title>Meet <span style={{ fontStyle: 'italic' }}>Alice</span> and <span style={{ fontStyle: 'italic' }}>Bob.</span></Title>
+              <div style={{ display: 'flex', justifyContent: 'center', gap: 200, alignItems: 'center', marginTop: 40, flex: 1 }}>
+                <Person name="Alice" size={280} />
+                <div style={{ fontFamily: FONTS.serif, fontStyle: 'italic', fontSize: 80, color: COLORS.accent }}>&amp;</div>
+                <Person name="Bob" size={280} />
+              </div>
+              <Body size="bodyLg" style={{ marginTop: 'auto', marginBottom: 40, marginLeft: 'auto', marginRight: 'auto', maxWidth: 1500, textAlign: 'center' }}>
+                Alice wants to send Bob a message that only he can read. They&rsquo;ve never met. Everything between them travels over the open internet, where anyone can listen.
+              </Body>
+            </SlideFrame>
+          );
+        }
+
+        // ── 19 · Symmetric needs shared secret ─────────────────────────────────────
+        function SlideSymmetric() {
+          return (
+            <SlideFrame>
+              <Eyebrow>The old way · Symmetric encryption</Eyebrow>
+              <Title>Symmetric encryption uses the <span style={{ fontStyle: 'italic' }}>same</span> key to lock and unlock.</Title>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', gap: 40, alignItems: 'center', marginTop: 80, flex: 1 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 20 }}>
+                  <Person name="Alice" size={200} />
+                  <KeyIcon kind="symmetric" label="SHARED KEY" size={80} />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 24 }}>
+                  <Envelope w={200} h={130} locked />
+                  <div style={{ fontFamily: FONTS.serif, fontStyle: 'italic', fontSize: 30, color: COLORS.muted }}>ciphertext ↔</div>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 20 }}>
+                  <Person name="Bob" size={200} />
+                  <KeyIcon kind="symmetric" label="SHARED KEY" size={80} />
+                </div>
+              </div>
+              <Body size="bodyLg" style={{ marginTop: 'auto', marginBottom: 40, maxWidth: 1500 }}>
+                Alice and Bob want to communicate via the internet. They encrypt their message, and as long as they have a shared secret key, they can both read it. Symmetric encryption is fast and simple, but it has exactly one problem, and it&rsquo;s a significant one.
+              </Body>
+            </SlideFrame>
+          );
+        }
+
+        // ── 20 · Key distribution problem ──────────────────────────────────────────
+        function SlideKeyDistribution() {
+          return (
+            <SlideFrame>
+              <Eyebrow color={COLORS.accent}>The problem</Eyebrow>
+              <Title>How do they <span style={{ fontStyle: 'italic', color: COLORS.accent }}>share</span> that key in the first place?</Title>
+              <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', marginTop: 20, position: 'relative' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', maxWidth: 1500, position: 'relative' }}>
+                  <Person name="Alice" size={200} />
+
+                  {/* Middle channel */}
+                  <div style={{ flex: 1, margin: '0 40px', display: 'flex', flexDirection: 'column', alignItems: 'center', position: 'relative' }}>
+                    {/* Eve up top */}
+                    <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 24, marginBottom: 14 }}>
+                      <Person name="Eve" size={150} />
+                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+                        <Envelope w={120} h={80} locked />
+                        <div style={{ fontFamily: FONTS.serif, fontSize: 20, fontStyle: 'italic', color: COLORS.accent }}>stolen</div>
+                      </div>
+                    </div>
+                    {/* Dotted down line from Eve */}
+                    <svg viewBox="0 0 20 60" width="20" height="60" style={{ marginBottom: -4 }}>
+                      <line x1="10" y1="0" x2="10" y2="60" stroke={COLORS.accent} strokeWidth="2" strokeDasharray="3 6" />
+                    </svg>
+                    {/* Wire with key */}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', gap: 14 }}>
+                      <div style={{ flex: 1, borderTop: `2px dashed ${COLORS.rule}` }} />
+                      <KeyIcon kind="symmetric" size={64} />
+                      <div style={{ flex: 1, borderTop: `2px dashed ${COLORS.rule}` }} />
+                    </div>
+                    <div style={{ fontFamily: FONTS.serif, fontSize: 26, color: COLORS.accent, marginTop: 18, fontStyle: 'italic', whiteSpace: 'nowrap' }}>Eve sees everything.</div>
+                    <div style={{ fontFamily: FONTS.sans, fontSize: 20, letterSpacing: '0.3em', color: COLORS.muted, marginTop: 22 }}>OPEN INTERNET</div>
+                  </div>
+
+                  <Person name="Bob" size={200} />
+                </div>
+              </div>
+              <Callout kicker="The paradox" style={{ marginTop: 'auto', marginBottom: 72 }}>
+                To send the secret key safely, Alice needs a secure channel. But if she <em>had</em> a secure channel, she wouldn&rsquo;t need the secret in the first place.
+              </Callout>
+            </SlideFrame>
+          );
+        }
+
+        // ── 21 · Asymmetric splits the key ─────────────────────────────────────────
+        function SlideSplitKey() {
+          return (
+            <SlideFrame>
+              <Eyebrow>The breakthrough · 1976</Eyebrow>
+              <Title>What if the key that <span style={{ fontStyle: 'italic' }}>locks</span> and the key that <span style={{ fontStyle: 'italic' }}>unlocks</span> were different?</Title>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 32, marginTop: 40, flex: 1, minHeight: 0 }}>
+                <div style={{ border: `1px solid ${COLORS.rule}`, padding: 28, display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
+                  <KeyIcon kind="public" label="PUBLIC KEY" size={110} />
+                  <div style={{ fontFamily: FONTS.serif, fontSize: TYPE_SCALE.titleSm, color: COLORS.ink, marginTop: 24, lineHeight: 1.1 }}>Locks only.</div>
+                  <Body size="bodyLg" style={{ marginTop: 14 }}>
+                    Safe to share with everyone. Put it on your website, print it on your business card.
+                  </Body>
+                </div>
+                <div style={{ border: `1px solid ${COLORS.rule}`, padding: 28, display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
+                  <KeyIcon kind="private" label="PRIVATE KEY" size={110} />
+                  <div style={{ fontFamily: FONTS.serif, fontSize: TYPE_SCALE.titleSm, color: COLORS.ink, marginTop: 24, lineHeight: 1.1 }}>Unlocks only.</div>
+                  <Body size="bodyLg" style={{ marginTop: 14 }}>
+                    Never leaves your computer. If someone else gets it, the whole scheme collapses.
+                  </Body>
+                </div>
+              </div>
+              <Callout kicker="Mathematically" style={{ marginTop: 'auto', marginBottom: 40 }}>
+                The two keys are generated together from a hard math problem (prime factoring, elliptic curves): linked, but one cannot be derived from the other.
+              </Callout>
+            </SlideFrame>
+          );
+        }
+
+        // ── 22 · Bob publishes public key ──────────────────────────────────────────
+        function SlideBobPublishes() {
+          return (
+            <SlideFrame>
+              <Eyebrow>Step 1</Eyebrow>
+              <Title>Bob <span style={{ fontStyle: 'italic' }}>publishes</span> his public key.</Title>
+              <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 120, marginTop: 40 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 24 }}>
+                  <Person name="Bob" size={220} />
+                  <div style={{ display: 'flex', gap: 24, marginTop: 10 }}>
+                    <div style={{ textAlign: 'center' }}>
+                      <KeyIcon kind="private" size={80} label="Bob's Private Key" />
+                      <div style={{ fontFamily: FONTS.sans, fontSize: 14, color: COLORS.muted, marginTop: 8, letterSpacing: '0.1em' }}>stays home</div>
+                    </div>
+                  </div>
+                </div>
+                <div style={{ fontFamily: FONTS.serif, fontSize: 72, color: COLORS.ink }}>→</div>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 32 }}>
+                  <div style={{ border: `1px solid ${COLORS.rule}`, padding: '32px 48px', background: COLORS.paper }}>
+                    <div style={{ fontFamily: FONTS.sans, fontSize: 24, letterSpacing: '0.24em', textTransform: 'uppercase', color: COLORS.muted, marginBottom: 20, textAlign: 'center' }}>bob&rsquo;s public keyring</div>
+                    <KeyIcon kind="public" size={140} label="Bob's Public Key" />
+                  </div>
+                  <div style={{ fontFamily: FONTS.serif, fontStyle: 'italic', fontSize: 26, color: COLORS.muted }}>anyone can download it</div>
+                </div>
+              </div>
+            </SlideFrame>
+          );
+        }
+
+        // ── 23 · Alice encrypts ────────────────────────────────────────────────────
+        function SlideAliceEncrypts() {
+          return (
+            <SlideFrame>
+              <Eyebrow>Step 2</Eyebrow>
+              <Title>Alice <span style={{ fontStyle: 'italic' }}>locks</span> her message with Bob&rsquo;s public key.</Title>
+              <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 60, marginTop: 40 }}>
+                <Person name="Alice" size={180} />
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 32 }}>
+                  <DocCard w={180} h={240} label={'"Meet me\nat noon."'} foot="plaintext" />
+                  <div style={{ fontFamily: FONTS.serif, fontSize: 72, color: COLORS.accent, lineHeight: 1 }}>+</div>
+                  <KeyIcon kind="public" size={100} label="Bob's Public Key" />
+                  <div style={{ fontFamily: FONTS.serif, fontSize: 72, color: COLORS.ink, lineHeight: 1 }}>=</div>
+                  <Envelope w={220} h={140} locked label="ciphertext" />
+                </div>
+              </div>
+              <Body size="bodyLg" style={{ marginTop: 'auto', marginBottom: 40, maxWidth: 1500 }}>
+                The public key can only <em>lock.</em> Not even Alice can unlock the envelope now; she doesn&rsquo;t have the matching private key.
+              </Body>
+            </SlideFrame>
+          );
+        }
+
+        // ── 24 · Bob decrypts ──────────────────────────────────────────────────────
+        function SlideBobDecrypts() {
+          return (
+            <SlideFrame>
+              <Eyebrow>Step 3</Eyebrow>
+              <Title>Only Bob&rsquo;s <span style={{ fontStyle: 'italic' }}>private</span> key can open it.</Title>
+              <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 60, marginTop: 40 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 32 }}>
+                  <Envelope w={220} h={140} locked label="ciphertext" />
+                  <div style={{ fontFamily: FONTS.serif, fontSize: 72, color: COLORS.accent, lineHeight: 1 }}>+</div>
+                  <KeyIcon kind="private" size={100} label="Bob's Private Key" />
+                  <div style={{ fontFamily: FONTS.serif, fontSize: 72, color: COLORS.ink, lineHeight: 1 }}>=</div>
+                  <DocCard w={180} h={240} label={'"Meet me\nat noon."'} foot="plaintext ✓" />
+                </div>
+                <Person name="Bob" size={180} />
+              </div>
+              <Body size="bodyLg" style={{ marginTop: 'auto', marginBottom: 40, maxWidth: 1500 }}>
+                The private key stayed on Bob&rsquo;s machine the whole time. Nothing secret ever travelled over the wire, only the ciphertext and the public key, both of which are safe for anyone to see.
+              </Body>
+            </SlideFrame>
+          );
+        }
+
+        // ── 25 · Eve learns nothing ────────────────────────────────────────────────
+        function SlideEveNothing() {
+          return (
+            <SlideFrame>
+              <Eyebrow>What about Eve?</Eyebrow>
+              <Title>Eve captures everything that crossed the wire and can do <span style={{ fontStyle: 'italic', color: COLORS.accent }}>nothing</span> with it.</Title>
+              <div style={{ marginTop: 50, flex: 1, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 60 }}>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 24, marginBottom: 24 }}>
+                    <Person name="Eve" size={140} />
+                    <div style={{ fontFamily: FONTS.sans, fontSize: 24, letterSpacing: '0.22em', textTransform: 'uppercase', color: COLORS.muted }}>Eve&rsquo;s inbox</div>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 20, padding: 32, border: `1px solid ${COLORS.rule}`, background: COLORS.paper }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
+                      <KeyIcon kind="public" size={60} />
+                      <div style={{ fontFamily: FONTS.mono, fontSize: 24, color: COLORS.ink }}>Bob&rsquo;s public key</div>
+                    </div>
+                    <Rule color={COLORS.ruleFaint} />
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
+                      <Envelope w={100} h={70} locked />
+                      <div style={{ fontFamily: FONTS.mono, fontSize: 24, color: COLORS.ink }}>The ciphertext</div>
+                    </div>
+                  </div>
+                  <Body size="bodyLg" style={{ marginTop: 32 }}>
+                    Everything that crossed the wire. She has it all.
+                  </Body>
+                </div>
+                <div>
+                  <div style={{ fontFamily: FONTS.sans, fontSize: 24, letterSpacing: '0.22em', textTransform: 'uppercase', color: COLORS.accent, marginBottom: 24 }}>Why it doesn&rsquo;t help her</div>
+                  <Body size="bodyLg" style={{ marginBottom: 24 }}>
+                    The public key can only encrypt. It cannot decrypt what it encrypted.
+                  </Body>
+                  <Body size="bodyLg" style={{ marginBottom: 24 }}>
+                    To unlock the envelope, Eve would need Bob&rsquo;s private key, which never left Bob&rsquo;s computer.
+                  </Body>
+                  <Body size="bodyLg">
+                    Trying every possible private key takes, roughly, <em>forever.</em>
+                  </Body>
+                </div>
+              </div>
+            </SlideFrame>
+          );
+        }
+
+        // ── Part 04 divider ────────────────────────────────────────────────────────
+        function SlidePart4Divider() {
+          return (
+            <SlideFrame variant="ink" footer={false}>
+              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+                <div style={{ fontFamily: FONTS.sans, fontSize: 26, letterSpacing: '0.32em', textTransform: 'uppercase', color: COLORS.gold, marginBottom: 36 }}>Part 04</div>
+                <Title color={COLORS.paper} size="display" style={{ lineHeight: 0.95, fontSize: 180 }}>
+                  Putting it<br />together.
+                </Title>
+                <Subtitle color="rgba(245,239,227,0.75)" style={{ fontSize: 40, marginTop: 48, maxWidth: 1100 }}>
+                  Hashes <em>plus</em> keys <span style={{ color: COLORS.gold }}>=</span> digital signatures, certificates, and the padlock in your browser.
+                </Subtitle>
+              </div>
+            </SlideFrame>
+          );
+        }
+
+        // ── 26 · Swap the keys (signatures) ────────────────────────────────────────
+        function SlideSwapKeys() {
+          return (
+            <SlideFrame>
+              <Eyebrow>A useful twist</Eyebrow>
+              <Title>Encrypting with your <span style={{ fontStyle: 'italic' }}>private</span> key lets anyone verify who you are.</Title>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 32, marginTop: 40, flex: 1, minHeight: 0 }}>
+                <div style={{ border: `1px solid ${COLORS.rule}`, padding: 28, display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
+                  <Eyebrow style={{ marginBottom: 12 }}>Encryption</Eyebrow>
+                  <div style={{ fontFamily: FONTS.serif, fontSize: 40, color: COLORS.ink, lineHeight: 1.2, marginBottom: 20 }}>Encrypt with <span style={{ color: COLORS.gold }}>public</span>.<br />Decrypt with <span style={{ color: COLORS.accent }}>private</span>.</div>
+                  <Body size="bodyLg">Only the receiver can read it. <em>Confidentiality.</em></Body>
+                </div>
+                <div style={{ border: `1px solid ${COLORS.rule}`, padding: 28, display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
+                  <Eyebrow style={{ marginBottom: 12 }}>Signing</Eyebrow>
+                  <div style={{ fontFamily: FONTS.serif, fontSize: 40, color: COLORS.ink, lineHeight: 1.2, marginBottom: 20 }}>Sign with <span style={{ color: COLORS.accent }}>private</span>.<br />Verify with <span style={{ color: COLORS.gold }}>public</span>.</div>
+                  <Body size="bodyLg">Anyone can prove the sender wrote it. <em>Authenticity.</em></Body>
+                </div>
+              </div>
+              <Callout kicker="The same math, two directions" style={{ marginTop: 'auto', marginBottom: 40 }}>
+                The same keypair gives you <em>both</em> guarantees. The direction of the lock tells you which one.
+              </Callout>
+            </SlideFrame>
+          );
+        }
+
+        // ── 27 · Signatures = hash + sign ──────────────────────────────────────────
+        function SlideDigitalSig() {
+          return (
+            <SlideFrame>
+              <Eyebrow>Putting the parts together</Eyebrow>
+              <Title>A <span style={{ fontStyle: 'italic' }}>digital signature</span> is a hash, encrypted with a private key.</Title>
+              <div style={{ marginTop: 32, flex: 1, display: 'flex', flexDirection: 'column', gap: 24, minHeight: 0, paddingBottom: 40 }}>
+                {/* ── SIGN ───────────────────────────────────────────────────────── */}
+                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+                  <Eyebrow style={{ marginBottom: 4 }}>Sign · with private key</Eyebrow>
+                  <div style={{ flex: 1, minHeight: 0 }}>
+                    <svg viewBox="0 0 1600 520" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" style={{ display: 'block' }}>
+                      {/* Step 1: document */}
+                      <g transform="translate(40, 160)">
+                        <rect width="180" height="240" fill={COLORS.paper} stroke={COLORS.rule} />
+                        <polygon points="158,0 180,0 180,22" fill={COLORS.rule} />
+                        <text x="90" y="130" textAnchor="middle" fontFamily={FONTS.mono} fontSize="22" fill={COLORS.inkSoft}>document</text>
+                      </g>
+                      {/* arrow 1 (HASH) */}
+                      <g>
+                        <text x="290" y="260" textAnchor="middle" fontFamily={FONTS.sans} fontSize="22" letterSpacing="0.24em" fill={COLORS.muted}>HASH</text>
+                        <line x1="230" y1="290" x2="350" y2="290" stroke={COLORS.ink} strokeWidth="2" />
+                        <polygon points="350,290 338,282 338,298" fill={COLORS.ink} />
+                      </g>
+                      {/* Step 2: digest */}
+                      <g transform="translate(360, 240)">
+                        <rect width="240" height="100" fill={COLORS.ink} />
+                        <text x="120" y="44" textAnchor="middle" fontFamily={FONTS.mono} fontSize="22" fill={COLORS.paper}>a665a459…</text>
+                        <text x="120" y="76" textAnchor="middle" fontFamily={FONTS.sans} fontSize="18" letterSpacing="0.24em" fill="rgba(245,239,227,0.55)">DIGEST</text>
+                      </g>
+                      {/* arrow 2 (ENCRYPT) — wide, labels above and below line without touching boxes */}
+                      <g>
+                        <text x="730" y="200" textAnchor="middle" fontFamily={FONTS.sans} fontSize="22" letterSpacing="0.24em" fill={COLORS.muted}>ENCRYPT</text>
+                        <text x="730" y="232" textAnchor="middle" fontFamily={FONTS.mono} fontStyle="italic" fontSize="22" fill={COLORS.accent}>with private key</text>
+                        <line x1="610" y1="290" x2="850" y2="290" stroke={COLORS.ink} strokeWidth="2" />
+                        <polygon points="850,290 838,282 838,298" fill={COLORS.ink} />
+                      </g>
+                      {/* Step 3: signature */}
+                      <g transform="translate(860, 240)">
+                        <rect width="240" height="100" fill={COLORS.accent} />
+                        <text x="120" y="44" textAnchor="middle" fontFamily={FONTS.mono} fontSize="22" fill={COLORS.paper}>9fe8d7c5b4a3…</text>
+                        <text x="120" y="76" textAnchor="middle" fontFamily={FONTS.sans} fontSize="18" letterSpacing="0.24em" fill="rgba(245,239,227,0.8)">SIGNATURE</text>
+                      </g>
+                      {/* arrow 3 (ATTACH) */}
+                      <g>
+                        <text x="1180" y="260" textAnchor="middle" fontFamily={FONTS.sans} fontSize="22" letterSpacing="0.24em" fill={COLORS.muted}>ATTACH</text>
+                        <line x1="1110" y1="290" x2="1250" y2="290" stroke={COLORS.ink} strokeWidth="2" />
+                        <polygon points="1250,290 1238,282 1238,298" fill={COLORS.ink} />
+                      </g>
+                      {/* Step 4: document + sig */}
+                      <g transform="translate(1260, 130)">
+                        <rect width="300" height="320" fill={COLORS.paper} stroke={COLORS.ink} strokeWidth="2" />
+                        <polygon points="278,0 300,0 300,22" fill={COLORS.ink} />
+                        <text x="150" y="160" textAnchor="middle" fontFamily={FONTS.mono} fontSize="22" fill={COLORS.inkSoft}>document</text>
+                        <rect x="30" y="220" width="240" height="60" fill={COLORS.accent} />
+                        <text x="150" y="256" textAnchor="middle" fontFamily={FONTS.mono} fontSize="22" fill={COLORS.paper}>9fe8d7c5b4a3…</text>
+                      </g>
+                    </svg>
+                  </div>
+                </div>
+                {/* ── VERIFY ─────────────────────────────────────────────────────── */}
+                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+                  <Eyebrow style={{ marginBottom: 4 }}>Verify · with public key</Eyebrow>
+                  <div style={{ flex: 1, minHeight: 0 }}>
+                    <svg viewBox="0 0 1600 520" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" style={{ display: 'block' }}>
+                      {/* Step 1: document + sig (same shape as the final box of the signing diagram) */}
+                      <g transform="translate(40, 100)">
+                        <rect width="240" height="320" fill={COLORS.paper} stroke={COLORS.ink} strokeWidth="2" />
+                        <polygon points="218,0 240,0 240,22" fill={COLORS.ink} />
+                        <text x="120" y="140" textAnchor="middle" fontFamily={FONTS.mono} fontSize="22" fill={COLORS.inkSoft}>document</text>
+                        <rect x="20" y="220" width="200" height="60" fill={COLORS.accent} />
+                        <text x="120" y="256" textAnchor="middle" fontFamily={FONTS.mono} fontSize="20" fill={COLORS.paper}>9fe8d7c5b4a3…</text>
+                      </g>
+                      {/* split: two arrows fan out from the doc+sig box */}
+                      {/* top branch — HASH the document */}
+                      <g>
+                        <text x="370" y="150" textAnchor="middle" fontFamily={FONTS.sans} fontSize="22" letterSpacing="0.24em" fill={COLORS.muted}>HASH</text>
+                        <line x1="280" y1="180" x2="460" y2="180" stroke={COLORS.ink} strokeWidth="2" />
+                        <polygon points="460,180 448,172 448,188" fill={COLORS.ink} />
+                      </g>
+                      {/* top digest box (digest A) */}
+                      <g transform="translate(470, 130)">
+                        <rect width="240" height="100" fill={COLORS.ink} />
+                        <text x="120" y="44" textAnchor="middle" fontFamily={FONTS.mono} fontSize="22" fill={COLORS.paper}>a665a459…</text>
+                        <text x="120" y="76" textAnchor="middle" fontFamily={FONTS.sans} fontSize="18" letterSpacing="0.24em" fill="rgba(245,239,227,0.55)">DIGEST A</text>
+                      </g>
+                      {/* bottom branch — DECRYPT the signature with public key */}
+                      <g>
+                        <text x="370" y="358" textAnchor="middle" fontFamily={FONTS.sans} fontSize="22" letterSpacing="0.24em" fill={COLORS.muted}>DECRYPT</text>
+                        <text x="370" y="390" textAnchor="middle" fontFamily={FONTS.mono} fontStyle="italic" fontSize="22" fill={COLORS.gold}>with public key</text>
+                        <line x1="280" y1="340" x2="460" y2="340" stroke={COLORS.ink} strokeWidth="2" />
+                        <polygon points="460,340 448,332 448,348" fill={COLORS.ink} />
+                      </g>
+                      {/* bottom digest box (digest B) */}
+                      <g transform="translate(470, 290)">
+                        <rect width="240" height="100" fill={COLORS.ink} />
+                        <text x="120" y="44" textAnchor="middle" fontFamily={FONTS.mono} fontSize="22" fill={COLORS.paper}>a665a459…</text>
+                        <text x="120" y="76" textAnchor="middle" fontFamily={FONTS.sans} fontSize="18" letterSpacing="0.24em" fill="rgba(245,239,227,0.55)">DIGEST B</text>
+                      </g>
+                      {/* converge: arrows from each digest into the COMPARE node */}
+                      <g>
+                        <line x1="710" y1="180" x2="870" y2="240" stroke={COLORS.ink} strokeWidth="2" />
+                        <polygon points="870,240 856,238 862,252" fill={COLORS.ink} />
+                        <line x1="710" y1="340" x2="870" y2="280" stroke={COLORS.ink} strokeWidth="2" />
+                        <polygon points="870,280 862,268 856,282" fill={COLORS.ink} />
+                      </g>
+                      {/* COMPARE node */}
+                      <g>
+                        <text x="950" y="180" textAnchor="middle" fontFamily={FONTS.sans} fontSize="22" letterSpacing="0.24em" fill={COLORS.muted}>COMPARE</text>
+                        <circle cx="950" cy="260" r="62" fill={COLORS.paper} stroke={COLORS.ink} strokeWidth="2" />
+                        <text x="950" y="278" textAnchor="middle" fontFamily={FONTS.serif} fontSize="56" fill={COLORS.ink}>=</text>
+                      </g>
+                      {/* result arrow */}
+                      <g>
+                        <text x="1110" y="230" textAnchor="middle" fontFamily={FONTS.sans} fontSize="22" letterSpacing="0.24em" fill={COLORS.muted}>MATCH</text>
+                        <line x1="1020" y1="260" x2="1200" y2="260" stroke={COLORS.ink} strokeWidth="2" />
+                        <polygon points="1200,260 1188,252 1188,268" fill={COLORS.ink} />
+                      </g>
+                      {/* result box: authentic */}
+                      <g transform="translate(1210, 180)">
+                        <rect width="350" height="160" fill={COLORS.ok} />
+                        <text x="175" y="78" textAnchor="middle" fontFamily={FONTS.serif} fontSize="40" fill={COLORS.paper}>authentic</text>
+                        <text x="175" y="120" textAnchor="middle" fontFamily={FONTS.sans} fontSize="20" letterSpacing="0.24em" fill="rgba(245,239,227,0.75)">AND UNTOUCHED</text>
+                      </g>
+                    </svg>
+                  </div>
+                </div>
+              </div>
+            </SlideFrame>
+          );
+        }
+
+        // ── 28 · HTTPS combines both ───────────────────────────────────────────────
+        function SlideHTTPS() {
+          const steps = [
+            ['01', 'TLS handshake', 'Server sends its certificate, a public key signed by a trusted authority.'],
+            ['02', 'Key exchange', 'Browser & server negotiate a session key using asymmetric crypto.'],
+            ['03', 'Symmetric encryption', 'The session key encrypts every request and response, quickly.'],
+            ['04', 'MAC · integrity', 'Each packet carries a hash. Tampering breaks the seal.'],
+          ];
+          return (
+            <SlideFrame>
+              <Eyebrow>How HTTPS actually works</Eyebrow>
+              <Title>Every padlock in your browser uses <span style={{ fontStyle: 'italic' }}>both</span> techniques.</Title>
+              <div style={{ marginTop: 60, flex: 1, display: 'flex', flexDirection: 'column' }}>
+                {steps.map(([n, h, sub], i) => (
+                  <div key={n} style={{ display: 'grid', gridTemplateColumns: '100px 1.2fr 2.5fr', gap: 40, alignItems: 'start', padding: '28px 0', borderTop: `1px solid ${COLORS.rule}`, borderBottom: i === steps.length - 1 ? `1px solid ${COLORS.rule}` : 'none' }}>
+                    <Numeral n={n} />
+                    <div style={{ fontFamily: FONTS.serif, fontSize: TYPE_SCALE.titleSm, color: COLORS.ink, lineHeight: 1.1 }}>{h}</div>
+                    <Body size="bodyLg">{sub}</Body>
+                  </div>
+                ))}
+              </div>
+            </SlideFrame>
+          );
+        }
+
+        // ── 29 · Interactive Alice & Bob ───────────────────────────────────────────
+        function SlideAliceBobInteractive() {
+          return (
+            <SlideFrame>
+              <Eyebrow>Interactive · step through it</Eyebrow>
+              <Title style={{ fontSize: 52 }}>Watch the whole exchange, <span style={{ fontStyle: 'italic' }}>one step at a time.</span></Title>
+              <div style={{ marginTop: 20, flex: 1, display: 'flex', minHeight: 0 }}>
+                <AliceBobStage />
+              </div>
+            </SlideFrame>
+          );
+        }
+
+        // ── 30 · Mental model recap ────────────────────────────────────────────────
+        function SlideMentalModel() {
+          return (
+            <SlideFrame>
+              <Eyebrow>The mental model</Eyebrow>
+              <Title>Two tools, every trust guarantee: hashes prove <span style={{ fontStyle: 'italic' }}>integrity</span>, keys prove <span style={{ fontStyle: 'italic' }}>identity.</span></Title>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 32, marginTop: 40, flex: 1, minHeight: 0 }}>
+                <div style={{ border: `1px solid ${COLORS.rule}`, padding: 28, display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
+                  <div style={{ fontFamily: FONTS.serif, fontSize: 56, color: COLORS.ink, marginBottom: 24, lineHeight: 1.1 }}>Hash = <em>fingerprint</em></div>
+                  <Body size="bodyLg" style={{ marginBottom: 18 }}>A one-way summary. Proves a file, message, or password <em>hasn&rsquo;t changed.</em></Body>
+                  <Body size="bodyLg">Used for: integrity, password storage, content addressing.</Body>
+                </div>
+                <div style={{ border: `1px solid ${COLORS.rule}`, padding: 28, display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
+                  <div style={{ fontFamily: FONTS.serif, fontSize: 56, color: COLORS.ink, marginBottom: 24, lineHeight: 1.1 }}>Keys = <em>gate</em></div>
+                  <Body size="bodyLg" style={{ marginBottom: 18 }}>A lock you carry in two halves. Proves <em>who</em> sent something, or that <em>only one person can read it.</em></Body>
+                  <Body size="bodyLg">Used for: encryption, signatures, TLS, SSH, crypto wallets.</Body>
+                </div>
+              </div>
+              <Callout kicker="The big idea" style={{ marginTop: 'auto', marginBottom: 40 }}>
+                Combine them and you get almost every trust guarantee the modern internet depends on.
+              </Callout>
+            </SlideFrame>
+          );
+        }
+
+        // ── 31 · Recap ─────────────────────────────────────────────────────────────
+        function SlideRecap() {
+          const items = [
+            ['A hash', 'is a one-way, fixed-length fingerprint.'],
+            ['Good hashes', 'are deterministic, collision-resistant, and show the avalanche effect.'],
+            ['MD5 and SHA-1', 'are broken. Use SHA-256, SHA-3, or BLAKE3.'],
+            ['Symmetric crypto', 'is fast but needs a shared secret.'],
+            ['Asymmetric crypto', 'splits the key: public locks, private unlocks.'],
+            ['Signatures', 'swap the roles: private signs, public verifies.'],
+            ['HTTPS', 'uses asymmetric to establish a session, then symmetric to carry traffic, with hashes sealing each packet.'],
+          ];
+          return (
+            <SlideFrame>
+              <Eyebrow>What we covered</Eyebrow>
+              <Title>Seven things to <span style={{ fontStyle: 'italic' }}>take home.</span></Title>
+              <div style={{ marginTop: 50, flex: 1 }}>
+                {items.map(([k, v], i) => (
+                  <div key={k} style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 40, alignItems: 'baseline', padding: '18px 0', borderTop: `1px solid ${COLORS.ruleFaint}`, borderBottom: i === items.length - 1 ? `1px solid ${COLORS.ruleFaint}` : 'none' }}>
+                    <div style={{ fontFamily: FONTS.serif, fontSize: 30, color: COLORS.ink, fontStyle: 'italic' }}>{k}</div>
+                    <Body size="bodyLg">{v}</Body>
+                  </div>
+                ))}
+              </div>
+            </SlideFrame>
+          );
+        }
+
+        // ── 32 · Next class / questions ────────────────────────────────────────────
+        function SlideNextClass() {
+          return (
+            <SlideFrame variant="ink" footer={false}>
+              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+                <div style={{ fontFamily: FONTS.sans, fontSize: 26, letterSpacing: '0.32em', textTransform: 'uppercase', color: COLORS.gold, marginBottom: 32 }}>Day 02 · preview</div>
+                <Title color={COLORS.paper} size="titleLg" style={{ fontSize: 140 }}>
+                  Peer&#8209;to&#8209;peer<br />
+                  <span style={{ fontStyle: 'italic', color: COLORS.gold }}>networks,</span> and the<br />
+                  swarm that won&rsquo;t die.
+                </Title>
+                <Subtitle color="rgba(245,239,227,0.7)" style={{ fontSize: 38, marginTop: 48, maxWidth: 1100 }}>
+                  No central server. No single point of failure. How do thousands of strangers <em>cooperate</em> to share a file, and what stops one of them from poisoning it?
+                </Subtitle>
+                <div style={{ marginTop: 120, fontFamily: FONTS.serif, fontStyle: 'italic', fontSize: 54, color: COLORS.paper }}>
+                  Questions?
+                </div>
+              </div>
+            </SlideFrame>
+          );
+        }
+
+        Object.assign(window, {
+          SlidePart3Divider, SlideMeetAB, SlideSymmetric, SlideKeyDistribution,
+          SlideSplitKey, SlideBobPublishes, SlideAliceEncrypts, SlideBobDecrypts,
+          SlideEveNothing, SlidePart4Divider, SlideSwapKeys, SlideDigitalSig, SlideHTTPS,
+          SlideAliceBobInteractive, SlideMentalModel, SlideRecap, SlideNextClass,
+        });
+
+
+      }
+    </script>
+
+    <script type="text/babel" data-presets="react">
+      {
+
+        // Wait until every component file has defined its slides on window.
+        // Babel-loaded scripts are async, so we poll until SlideCover exists.
+        function whenReady(cb) {
+          if (window.SlideCover && window.SlideNextClass && window.HTCS_TOKENS) return cb();
+          setTimeout(() => whenReady(cb), 60);
+        }
+
+        whenReady(() => {
+          const stage = document.querySelector('deck-stage');
+
+          const SLIDES = [
+            ['Cover', SlideCover],
+            ['Agenda', SlideAgenda],
+            ['Part 01', SlidePart1Divider],
+            ['Definition', SlideWhatIsHash],
+            ['Deterministic', SlideDeterministic],
+            ['Avalanche', SlideAvalanche],
+            ['One-way', SlideOneWay],
+            ['Collision', SlideCollision],
+            ['Fast/Hard', SlideFastHard],
+            ['Five properties', SlideFiveProperties],
+            ['Not all crypto', SlideNotAllCrypto],
+            ['Broken', SlideBroken],
+            ['Playground', SlidePlayground],
+            ['Part 02', SlidePart2Divider],
+            ['Passwords', SlidePasswords],
+            ['Git', SlideGit],
+            ['TLS', SlideTLS],
+            ['Part 03', SlidePart3Divider],
+            ['Meet AB', SlideMeetAB],
+            ['Symmetric', SlideSymmetric],
+            ['Key distribution', SlideKeyDistribution],
+            ['Split key', SlideSplitKey],
+            ['Bob publishes', SlideBobPublishes],
+            ['Alice encrypts', SlideAliceEncrypts],
+            ['Bob decrypts', SlideBobDecrypts],
+            ['Eve nothing', SlideEveNothing],
+            ['Alice Bob interactive', SlideAliceBobInteractive],
+            ['Part 04', SlidePart4Divider],
+            ['Swap keys', SlideSwapKeys],
+            ['Digital signature', SlideDigitalSig],
+            ['HTTPS', SlideHTTPS],
+            ['Mental model', SlideMentalModel],
+            ['Recap', SlideRecap],
+            ['Next class', SlideNextClass],
+          ];
+
+          // Create one <section> per slide, with a mount point. Each slide is its
+          // own React root so unmount/remount isn't required on nav — deck-stage
+          // keeps non-active slides hidden, not removed, so state persists.
+          SLIDES.forEach(([label, Comp], i) => {
+            const section = document.createElement('section');
+            section.setAttribute('data-label', label);
+            stage.appendChild(section);
+            const root = ReactDOM.createRoot(section);
+            root.render(<Comp />);
+          });
+        });
+
+      }
+    </script>
+
+    <!-- Presenter view: press P to pop open this same file with ?presenter=1
+         in a small window (your laptop screen) while the deck stays full-screen
+         on the projector. The two windows stay in sync via postMessage. -->
+    <script>
+      (() => {
+        const PARAM = 'presenter';
+        const STORAGE_KEY = 'deck-stage:slide:' + (location.pathname || '/');
+        const inPresenter = new URLSearchParams(location.search).has(PARAM);
+
+        const readNotes = () => {
+          const tag = document.getElementById('speaker-notes');
+          if (!tag) return [];
+          try {
+            const parsed = JSON.parse(tag.textContent || '[]');
+            return Array.isArray(parsed) ? parsed : [];
+          } catch (_) { return []; }
+        };
+
+        if (inPresenter) mountPresenter();
+        else mountAudience();
+
+        // ───────── Audience side (the deck) ─────────
+        function mountAudience() {
+          let presenterWin = null;
+
+          const stage = () => document.querySelector('deck-stage');
+
+          const currentIndex = () => {
+            const s = stage();
+            if (!s) return { index: 0, total: 1 };
+            const slides = s.querySelectorAll(':scope > [data-deck-slide]');
+            let idx = 0;
+            slides.forEach((el, i) => { if (el.hasAttribute('data-deck-active')) idx = i; });
+            return { index: idx, total: slides.length || 1 };
+          };
+
+          const pushSlide = (target) => {
+            const win = target || presenterWin;
+            if (!win) return;
+            try {
+              const cur = currentIndex();
+              win.postMessage({ type: 'slide', index: cur.index, total: cur.total }, '*');
+            } catch (_) {}
+          };
+
+          const openPresenter = () => {
+            if (presenterWin && !presenterWin.closed) {
+              try { presenterWin.focus(); } catch (_) {}
+              return;
+            }
+            const url = location.pathname + '?' + PARAM + '=1' + location.hash;
+            const w = window.open(
+              url,
+              'htcs-presenter',
+              'popup=yes,width=1100,height=820,menubar=no,toolbar=no,location=no,status=no'
+            );
+            if (!w) { flashHint('Allow popups to use presenter mode (P)'); return; }
+            presenterWin = w;
+          };
+
+          const wireStage = () => {
+            const s = stage();
+            if (!s) { setTimeout(wireStage, 100); return; }
+            s.addEventListener('slidechange', (e) => {
+              if (!presenterWin || presenterWin.closed) return;
+              try {
+                presenterWin.postMessage({
+                  type: 'slide',
+                  index: e.detail.index,
+                  total: e.detail.total,
+                }, '*');
+              } catch (_) {}
+            });
+          };
+          wireStage();
+
+          window.addEventListener('message', (e) => {
+            const m = e && e.data;
+            if (!m || typeof m !== 'object') return;
+            // Recapture the presenter window — handles deck reload while presenter is open.
+            if (m.type === 'ready' || m.type === 'nav') {
+              if (e.source && (!presenterWin || presenterWin.closed)) {
+                presenterWin = e.source;
+              }
+            }
+            if (m.type === 'ready') { pushSlide(e.source || presenterWin); return; }
+            if (m.type === 'nav') {
+              const map = { prev: 'ArrowLeft', next: 'ArrowRight', first: 'Home', last: 'End' };
+              const key = map[m.dir];
+              if (!key) return;
+              window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+            }
+          });
+
+          window.addEventListener('keydown', (ev) => {
+            if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+            const t = ev.target;
+            if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+            if (ev.key === 'p' || ev.key === 'P') {
+              ev.preventDefault();
+              openPresenter();
+            }
+          });
+
+          function flashHint(text) {
+            let el = document.getElementById('presenter-hint');
+            if (!el) {
+              el = document.createElement('div');
+              el.id = 'presenter-hint';
+              Object.assign(el.style, {
+                position: 'fixed', top: '16px', left: '50%',
+                transform: 'translateX(-50%)',
+                background: 'rgba(0,0,0,0.85)', color: '#fff',
+                padding: '10px 16px', borderRadius: '999px',
+                fontFamily: '-apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif',
+                fontSize: '13px', zIndex: 2147483647,
+                opacity: '0', transition: 'opacity 200ms ease',
+                pointerEvents: 'none',
+              });
+              document.body.appendChild(el);
+            }
+            el.textContent = text;
+            requestAnimationFrame(() => { el.style.opacity = '1'; });
+            clearTimeout(flashHint._t);
+            flashHint._t = setTimeout(() => { el.style.opacity = '0'; }, 2200);
+          }
+        }
+
+        // ───────── Presenter side (the popup) ─────────
+        function mountPresenter() {
+          // Hide and remove the deck synchronously so it never flashes.
+          const stage = document.querySelector('deck-stage');
+          if (stage) stage.remove();
+          const root = document.getElementById('deck-root');
+          if (root) root.remove();
+
+          const notes = readNotes();
+          const title = (document.title || 'Deck').replace(/\s+/g, ' ').trim();
+          document.title = title + ' — Presenter';
+
+          const style = document.createElement('style');
+          style.textContent = `
+            html, body {
+              background: #0c0c0e !important;
+              color: #f5f3ee !important;
+              overflow: auto !important;
+              height: auto !important;
+              min-height: 100%;
+              margin: 0; padding: 0;
+            }
+            .pv-app {
+              box-sizing: border-box;
+              display: grid;
+              grid-template-rows: auto 1fr auto auto auto;
+              gap: 16px;
+              min-height: 100vh;
+              padding: 24px clamp(20px, 4vw, 56px) 28px;
+              font-family: "Source Serif 4", Georgia, serif;
+            }
+            .pv-head {
+              display: flex; align-items: center; justify-content: space-between;
+              gap: 24px; flex-wrap: wrap;
+              font-family: "Inter Tight", -apple-system, sans-serif;
+            }
+            .pv-title { font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.6; }
+            .pv-meta { display: flex; align-items: center; gap: 14px; font-feature-settings: "tnum" 1; }
+            .pv-counter { font-size: 15px; opacity: 0.85; }
+            .pv-counter b { font-weight: 600; }
+            .pv-timer {
+              font-family: "JetBrains Mono", ui-monospace, monospace;
+              font-size: 22px; background: #1a1a1f;
+              padding: 6px 12px; border-radius: 8px;
+              min-width: 92px; text-align: center;
+            }
+            .pv-tbtn {
+              font: inherit; font-family: "Inter Tight", -apple-system, sans-serif;
+              font-size: 12px; letter-spacing: 0.04em;
+              background: #1a1a1f; color: #f5f3ee;
+              border: 1px solid #2a2a31; padding: 6px 12px;
+              border-radius: 8px; cursor: pointer;
+            }
+            .pv-tbtn:hover { background: #25252c; }
+
+            .pv-now {
+              background: #14141a; border-radius: 14px;
+              padding: clamp(20px, 3vw, 36px);
+              display: flex; flex-direction: column; gap: 12px;
+              min-height: 0; overflow: hidden;
+            }
+            .pv-now-label, .pv-next-label {
+              font-family: "Inter Tight", -apple-system, sans-serif;
+              font-size: 11px; letter-spacing: 0.18em;
+              text-transform: uppercase; opacity: 0.55;
+            }
+            .pv-now-text {
+              font-size: clamp(22px, 2.4vw, 34px); line-height: 1.45;
+              overflow-y: auto; padding-right: 8px;
+            }
+            .pv-next {
+              background: #101015; border-radius: 12px;
+              padding: 18px clamp(18px, 3vw, 30px);
+              opacity: 0.62; max-height: 22vh; overflow: hidden;
+            }
+            .pv-next-text {
+              font-size: clamp(14px, 1.2vw, 18px); line-height: 1.45;
+              margin-top: 8px;
+              display: -webkit-box; -webkit-line-clamp: 4;
+              -webkit-box-orient: vertical; overflow: hidden;
+            }
+            .pv-empty { opacity: 0.45; font-style: italic; }
+
+            .pv-nav {
+              display: flex; justify-content: center; gap: 12px; flex-wrap: wrap;
+              font-family: "Inter Tight", -apple-system, sans-serif;
+            }
+            .pv-nav button {
+              font: inherit; font-size: 14px;
+              background: #1a1a1f; color: #f5f3ee;
+              border: 1px solid #2a2a31;
+              padding: 10px 22px; border-radius: 10px;
+              cursor: pointer; min-width: 130px;
+            }
+            .pv-nav button:hover { background: #25252c; }
+            .pv-nav button:active { background: #303038; }
+
+            .pv-status {
+              text-align: center;
+              font-family: "Inter Tight", -apple-system, sans-serif;
+              font-size: 12px; opacity: 0.5; margin-top: -6px; min-height: 1em;
+            }
+          `;
+          document.head.appendChild(style);
+
+          const app = document.createElement('div');
+          app.className = 'pv-app';
+          app.innerHTML = `
+            <header class="pv-head">
+              <div class="pv-title"></div>
+              <div class="pv-meta">
+                <div class="pv-counter">Slide <b class="pv-cur">–</b> / <span class="pv-total">–</span></div>
+                <div class="pv-timer" data-timer>00:00</div>
+                <button class="pv-tbtn" data-timer-toggle>Start</button>
+                <button class="pv-tbtn" data-timer-reset>Reset</button>
+              </div>
+            </header>
+            <section class="pv-now">
+              <div class="pv-now-label">Now speaking</div>
+              <div class="pv-now-text"></div>
+            </section>
+            <section class="pv-next">
+              <div class="pv-next-label">Up next</div>
+              <div class="pv-next-text"></div>
+            </section>
+            <nav class="pv-nav">
+              <button data-nav="first">⏮ First</button>
+              <button data-nav="prev">◀ Prev</button>
+              <button data-nav="next">Next ▶</button>
+              <button data-nav="last">Last ⏭</button>
+            </nav>
+            <div class="pv-status"></div>
+          `;
+          document.body.appendChild(app);
+
+          const $ = (sel) => app.querySelector(sel);
+          $('.pv-title').textContent = title;
+          const statusEl = $('.pv-status');
+          const setStatus = (msg) => { statusEl.textContent = msg || ''; };
+
+          let curIdx = 0;
+          let total = Math.max(notes.length || 1, 1);
+
+          const render = (idx) => {
+            curIdx = Math.max(0, Math.min(total - 1, idx | 0));
+            $('.pv-cur').textContent = String(curIdx + 1);
+            $('.pv-total').textContent = String(total);
+            const cur = notes[curIdx];
+            const next = notes[curIdx + 1];
+            const nowEl = $('.pv-now-text');
+            const nextEl = $('.pv-next-text');
+            if (cur && String(cur).trim()) {
+              nowEl.classList.remove('pv-empty');
+              nowEl.textContent = cur;
+            } else {
+              nowEl.classList.add('pv-empty');
+              nowEl.textContent = '(no notes for this slide)';
+            }
+            if (next && String(next).trim()) {
+              nextEl.classList.remove('pv-empty');
+              nextEl.textContent = next;
+            } else if (curIdx + 1 >= total) {
+              nextEl.classList.add('pv-empty');
+              nextEl.textContent = '(end of deck)';
+            } else {
+              nextEl.classList.add('pv-empty');
+              nextEl.textContent = '(no notes for next slide)';
+            }
+          };
+
+          try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            const n = raw == null ? 0 : parseInt(raw, 10);
+            render(Number.isFinite(n) ? n : 0);
+          } catch (_) { render(0); }
+
+          // Timer
+          const tEl = $('[data-timer]');
+          const tToggle = $('[data-timer-toggle]');
+          const tReset = $('[data-timer-reset]');
+          let tStart = 0, tAccum = 0, tRunning = false, tTick = null;
+
+          const fmt = (ms) => {
+            const s = Math.floor(ms / 1000);
+            const mm = Math.floor(s / 60), ss = s % 60;
+            if (mm >= 60) {
+              const hh = Math.floor(mm / 60), m2 = mm % 60;
+              return hh + ':' + String(m2).padStart(2, '0') + ':' + String(ss).padStart(2, '0');
+            }
+            return String(mm).padStart(2, '0') + ':' + String(ss).padStart(2, '0');
+          };
+          const paint = () => {
+            const elapsed = tAccum + (tRunning ? (Date.now() - tStart) : 0);
+            tEl.textContent = fmt(elapsed);
+          };
+          const startStop = () => {
+            if (tRunning) {
+              tAccum += Date.now() - tStart;
+              tRunning = false;
+              tToggle.textContent = 'Resume';
+              clearInterval(tTick); tTick = null;
+            } else {
+              tStart = Date.now();
+              tRunning = true;
+              tToggle.textContent = 'Pause';
+              tTick = setInterval(paint, 250);
+            }
+            paint();
+          };
+          const resetTimer = () => {
+            tAccum = 0; tStart = Date.now();
+            if (!tRunning) tToggle.textContent = 'Start';
+            paint();
+          };
+          tToggle.addEventListener('click', startStop);
+          tReset.addEventListener('click', resetTimer);
+          paint();
+
+          // Nav
+          const sendNav = (dir) => {
+            if (window.opener && !window.opener.closed) {
+              try { window.opener.postMessage({ type: 'nav', dir }, '*'); return; }
+              catch (_) {}
+            }
+            setStatus('Deck window not reachable — open the deck and press P, then return here.');
+          };
+          app.querySelectorAll('[data-nav]').forEach((btn) => {
+            btn.addEventListener('click', () => sendNav(btn.getAttribute('data-nav')));
+          });
+
+          window.addEventListener('keydown', (ev) => {
+            if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+            const k = ev.key;
+            if (k === 'ArrowRight' || k === 'PageDown') { ev.preventDefault(); sendNav('next'); }
+            else if (k === 'ArrowLeft' || k === 'PageUp') { ev.preventDefault(); sendNav('prev'); }
+            else if (k === 'Home') { ev.preventDefault(); sendNav('first'); }
+            else if (k === 'End') { ev.preventDefault(); sendNav('last'); }
+            else if (k === ' ' || k === 'Spacebar') { ev.preventDefault(); startStop(); }
+            else if (k === 'r' || k === 'R') { ev.preventDefault(); resetTimer(); }
+          });
+
+          // Receive slide updates
+          window.addEventListener('message', (e) => {
+            const m = e && e.data;
+            if (!m || typeof m !== 'object') return;
+            if (m.type === 'slide') {
+              if (typeof m.total === 'number' && m.total > 0) total = m.total;
+              render(m.index | 0);
+              setStatus('');
+            }
+          });
+
+          // Storage fallback (deck always writes its index here)
+          window.addEventListener('storage', (e) => {
+            if (e.key !== STORAGE_KEY || e.newValue == null) return;
+            const n = parseInt(e.newValue, 10);
+            if (Number.isFinite(n)) render(n);
+            // If we lost our opener (deck reloaded), try to re-handshake.
+            sayReady();
+          });
+
+          // Handshake — ask deck to push current state.
+          const sayReady = () => {
+            if (window.opener && !window.opener.closed) {
+              try { window.opener.postMessage({ type: 'ready' }, '*'); } catch (_) {}
+            }
+          };
+          if (!window.opener || window.opener.closed) {
+            setStatus('Standalone mode — open the deck in another window and press P to link them.');
+          }
+          sayReady();
+          setTimeout(sayReady, 250);
+        }
+      })();
+    </script>
+  </body>
+
+</html>

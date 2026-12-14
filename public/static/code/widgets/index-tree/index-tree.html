@@ -1,0 +1,972 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Index → Tree Files (String SHA‑1)</title>
+<style>
+  :root{
+    --blob-bg:#fff4e5;          /* soft amber */
+    --tree-bg:#e7f3ff;          /* soft blue  */
+    --accent:#2f6feb;           /* linkish blue */
+    --accent-soft:#eaf1ff;
+    --line:#cfcfcf;
+    --border:#e5e7eb;
+    --ink:#0f172a;
+    --muted:#6b7280;
+    --ok:#15803d;
+    --warn:#b45309;
+    --danger:#b91c1c;
+    --chip:#eef2ff;
+    --code-bg:#f8fafc;
+  }
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,
+    Noto Sans,sans-serif,Apple Color Emoji,Segoe UI Emoji;
+    color:var(--ink);background:#fff;
+  }
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace}
+
+  /* Page header (compact, not sticky: the widget lives inside a short iframe) */
+  .page-head{padding:.55rem 1rem .45rem;border-bottom:1px solid var(--border)}
+  .page-head h1{margin:0;font-size:1.1rem;font-weight:700;text-align:left}
+  .page-head p{margin:.15rem 0 0;color:var(--muted);font-size:.86rem}
+  /* Every section is its own full-width row so hash lines never have to wrap */
+  main{padding:.6rem 1rem 1rem;max-width:1200px;margin:0 auto;display:flex;flex-direction:column;gap:.7rem}
+
+  /* Panels */
+  .panel{border:1px solid var(--border);border-radius:.6rem;background:#fff;min-width:0}
+  .panel > header{
+    display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.35rem .75rem;
+    padding:.4rem .75rem;border-bottom:1px solid var(--border);background:#f9fafb;
+    border-radius:.6rem .6rem 0 0
+  }
+  .panel > header h2{margin:0;font-size:.92rem;font-weight:700}
+  .panel .body{padding:.55rem .75rem .65rem}
+  .panel.flash{animation:panelflash .9s ease 1}
+  @keyframes panelflash{
+    0%{box-shadow:0 0 0 0 rgba(47,111,235,.55)}
+    60%{box-shadow:0 0 0 6px rgba(47,111,235,0)}
+    100%{box-shadow:0 0 0 0 rgba(47,111,235,0)}
+  }
+
+  /* Index input */
+  .index-bar{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .9rem;margin-bottom:.45rem}
+  .index-bar label{margin:0}
+  .index-bar .index-actions{margin-left:auto}
+  label{font-weight:600;display:block;margin-bottom:.25rem;font-size:.86rem}
+  label code{font-weight:500;color:var(--muted)}
+  textarea{
+    display:block;width:100%;padding:.5rem .6rem;border-radius:.5rem;
+    border:1px solid var(--border);resize:vertical;background:#fff;color:var(--ink);
+    font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace;
+    font-size:.82rem;line-height:1.45;white-space:pre;overflow:auto
+  }
+  textarea.drop{outline:2px dashed var(--accent);background:#f0f7ff}
+
+  /* Buttons */
+  .btn{
+    appearance:none;display:inline-flex;align-items:center;justify-content:center;
+    border:1px solid #d1d5db;background:#fff;color:var(--ink);border-radius:.5rem;
+    padding:.45rem .75rem;font:inherit;font-size:.88rem;font-weight:600;line-height:1.2;
+    cursor:pointer;transition:background .15s ease,border-color .15s ease,opacity .15s ease;
+  }
+  .btn:hover:not(:disabled){border-color:#9ca3af;background:#f8fafc}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.primary:hover:not(:disabled){filter:brightness(0.95);background:var(--accent)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .btn-row{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+  /* "Load example" segmented control */
+  .examples{display:inline-flex;align-items:stretch;margin:0;border:1px solid #d1d5db;border-radius:.5rem;overflow:hidden}
+  .examples .ex-label{display:inline-flex;align-items:center;padding:.25rem .55rem;font-size:.8rem;font-weight:600;color:var(--muted);background:#f3f4f6;border-right:1px solid #d1d5db}
+  .examples .btn{border:0;border-radius:0;padding:.25rem .7rem;font-size:.85rem;border-left:1px solid #e5e7eb}
+  .examples .btn:first-of-type{border-left:0}
+  .examples .btn.on{background:var(--accent);color:#fff}
+  .examples .btn.on:hover:not(:disabled){background:var(--accent);border-color:#e5e7eb}
+  .hint{margin:.3rem 0 0;color:var(--muted);font-size:.82rem}
+  .hint code{font-size:.95em}
+
+  /* The three steps */
+  .steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem}
+  @media (max-width:760px){ .steps{grid-template-columns:1fr} }
+  .step{border:1px solid var(--border);border-radius:.5rem;padding:.45rem .6rem .5rem;background:#fff;min-width:0}
+  .step.active{border-color:var(--accent);background:var(--accent-soft)}
+  .step-title{display:flex;align-items:center;gap:.45rem;font-weight:700;font-size:.9rem}
+  .step-num{
+    flex:none;display:inline-grid;place-items:center;width:1.3rem;height:1.3rem;border-radius:999px;
+    background:var(--ink);color:#fff;font-size:.72rem;font-weight:700
+  }
+  .step.active .step-num{background:var(--accent)}
+  .step .hint{margin-top:.1rem}
+  .steps.body{padding:.5rem .6rem}
+  .step .btn-row{margin-top:.4rem}
+  .step .btn-row .hint{margin:0}
+
+  /* Status badges */
+  .badge{
+    display:inline-block;font-size:.72rem;font-weight:600;padding:.1rem .5rem;border-radius:999px;
+    border:1px solid currentColor;line-height:1.4;white-space:nowrap
+  }
+  .badge.ok{color:var(--ok);background:#ecfdf5}
+  .badge.warn{color:var(--warn);background:#fffbeb}
+
+  /* Tree view */
+  .key{display:flex;gap:.4rem;flex-wrap:wrap;margin:0}
+  .chip{
+    background:var(--chip);border:1px solid var(--border);border-radius:999px;
+    padding:.1rem .55rem;font-size:.78rem;color:#374151;display:inline-flex;align-items:center;gap:.3rem
+  }
+  .chip .swatch{width:.85rem;height:.85rem;border-radius:.2rem;border:1px solid var(--border)}
+  .chip .swatch.blob{background:var(--blob-bg)}
+  .chip .swatch.tree{background:var(--tree-bg)}
+  .treeview{
+    padding:.5rem .6rem;border:1px solid var(--border);border-radius:.5rem;background:#fff;
+    max-height:420px;overflow:auto
+  }
+  .tree{list-style:none;margin:0;padding-left:1.1rem;position:relative}
+  .tree:before{content:"";position:absolute;left:.35rem;top:0;bottom:0;border-left:1px solid var(--line)}
+  .tree li{position:relative;margin:.25rem 0;padding-left:.8rem}
+  .tree li:before{content:"";position:absolute;left:.35rem;top:.95em;width:.6rem;border-top:1px solid var(--line)}
+  .treeview > .tree{padding-left:0}
+  .treeview > .tree:before{display:none}
+  .treeview > .tree > li{padding-left:0}
+  .treeview > .tree > li:before{display:none}
+  .node{
+    display:inline-flex;align-items:center;gap:.4rem;
+    padding:.12rem .45rem;border-radius:.4rem;border:1px solid var(--border);
+    font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85rem;
+    transition:box-shadow .2s ease;white-space:nowrap;
+  }
+  .node.blob{background:var(--blob-bg)}
+  .node.dir.pending{background:#f6f7fb}
+  .node.dir.tree{background:var(--tree-bg)}
+  .node .muted{color:var(--muted);font-size:.85em}
+  .node.new{outline:2px solid var(--accent);animation:pulse 1400ms ease 1}
+  @keyframes pulse{
+    0%{box-shadow:0 0 0 0 rgba(47,111,235,.5)}
+    70%{box-shadow:0 0 0 10px rgba(47,111,235,0)}
+    100%{box-shadow:0 0 0 0 rgba(47,111,235,0)}
+  }
+
+  /* Code & outputs: wrap long hash lines instead of overflowing the panel */
+  pre{
+    margin:0;background:var(--code-bg);border:1px solid var(--border);border-radius:.45rem;
+    padding:.5rem .6rem;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace;
+    font-size:.8rem;line-height:1.45;white-space:pre;overflow:auto;max-height:240px
+  }
+  #workingList{max-height:320px}
+  .out-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:.6rem}
+  @media (max-width:760px){ .out-grid{grid-template-columns:1fr} }
+  .out-grid .out-label{margin-top:0}
+  .wl-new{background:#fff3bf;color:inherit;border-radius:.2rem;padding:0 .15rem;outline:1px solid #f0c75e}
+  .out-label{font-size:.72rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:600;margin:.5rem 0 .2rem}
+  .out-label:first-child{margin-top:0}
+  .small{font-size:.85rem;color:var(--muted)}
+  .ok{color:var(--ok)} .warn{color:var(--warn)} .danger{color:var(--danger)}
+  #errors:empty{display:none}
+  #errors{margin-top:.4rem}
+
+  /* Explanation */
+  .prose p{margin:.5rem 0}
+  .prose ol,.prose ul{margin:.3rem 0;padding-left:1.4rem}
+  .prose li{margin:.15rem 0}
+  .prose pre{display:inline-block;max-height:none;margin:.2rem 0}
+
+  /* Tooltip popup */
+  .tooltip{
+    position:fixed;z-index:9999;pointer-events:none;display:none;
+    max-width:min(680px, 90vw);
+    background:#0f172a;color:#e5e7eb;border-radius:.5rem;padding:.55rem .7rem;
+    box-shadow:0 10px 30px rgba(2,6,23,.4);border:1px solid #111827
+  }
+  .tooltip pre{background:transparent;border:none;padding:0;max-height:360px;color:inherit;white-space:pre}
+</style>
+</head>
+<body>
+  <header class="page-head">
+    <h1>Build simplified <code>tree</code> files from an index (String SHA‑1)</h1>
+    <p>Paste an index, then build trees bottom‑up one directory at a time. Each tree's hash is the SHA‑1 of its plain text — no Git headers.</p>
+  </header>
+
+  <main>
+    <!-- 1) Index file: full width, lines never wrap -->
+    <section class="panel">
+      <header><h2>1) Provide index file</h2></header>
+      <div class="body">
+        <div class="index-bar">
+          <label for="indexInput">One entry per line: <code>&lt;SHA1&gt; &lt;pathname&gt;</code></label>
+          <div class="examples" role="group" aria-label="Load example index">
+            <span class="ex-label">Load example</span>
+            <button type="button" class="btn ex-btn" data-example="0" title="Simple: 3 files, one nested folder">1</button>
+            <button type="button" class="btn ex-btn" data-example="1" title="Medium: 6 files, two folders with subfolders">2</button>
+            <button type="button" class="btn ex-btn" data-example="2" title="Complex: 12 files, four levels deep">3</button>
+          </div>
+          <div class="btn-row index-actions">
+            <button id="showBtn" class="btn primary">Show Tree Structure</button>
+            <button id="resetBtn" class="btn">Reset</button>
+          </div>
+        </div>
+        <textarea id="indexInput" wrap="off" rows="3" spellcheck="false" placeholder="e.g.
+f5c3b5f5e0d9b2c0f1a2345678901234567890ab src/docs/README.txt
+1111111111111111111111111111111111111111 apples/info.ini
+2222222222222222222222222222222222222222 drive.txt"></textarea>
+        <div id="errors" class="small"></div>
+      </div>
+    </section>
+
+    <!-- 2) The three steps as one toolbar row -->
+    <section class="panel">
+      <header><h2>2) The 3 conversion steps</h2></header>
+      <div class="body steps">
+        <div class="step" id="step1">
+          <div class="step-title"><span class="step-num">1</span><span>Sort by filename</span></div>
+          <p class="hint">Lexicographic path order, used inside each tree file.</p>
+          <div class="btn-row"><button id="sortBtn" class="btn">Sort &amp; Preview</button></div>
+        </div>
+        <div class="step" id="step2">
+          <div class="step-title"><span class="step-num">2</span><span>Create the <em>next</em> leaf‑most tree</span></div>
+          <p class="hint">Deepest folder still pending.</p>
+          <div class="btn-row">
+            <button id="nextTreeBtn" class="btn primary">Create NEXT tree</button>
+            <span class="hint" id="nextUp">Next up: load an index first.</span>
+          </div>
+        </div>
+        <div class="step" id="step3">
+          <div class="step-title"><span class="step-num">3</span><span>Run to completion</span></div>
+          <p class="hint">Repeats step 2 until the root is a tree.</p>
+          <div class="btn-row">
+            <button id="autoBtn" class="btn">Auto‑build all</button>
+            <button id="stopBtn" class="btn">Stop</button>
+            <span class="hint" id="progressNote">Idle.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Working list -->
+    <section class="panel">
+      <header><h2>Working list</h2><span id="rootStatus"></span></header>
+      <div class="body">
+        <pre id="workingList">(empty)</pre>
+        <p class="hint">Starts as every blob path in the index. Each tree you create replaces its children with one <code>tree &lt;hash&gt; &lt;dirname&gt;</code> line. Done when only the root remains.</p>
+      </div>
+    </section>
+
+    <!-- Tree visualization -->
+    <section class="panel">
+      <header>
+        <h2>Tree visualization</h2>
+        <div class="key">
+          <span class="chip"><span class="swatch blob"></span>Blob</span>
+          <span class="chip"><span class="swatch tree"></span>Tree</span>
+          <span class="chip">Hover a node to see its file</span>
+        </div>
+      </header>
+      <div class="body">
+        <div id="treeView" class="treeview">
+          <div class="hint" style="margin:0">Load an index and click <b>Show Tree Structure</b> to render…</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Step outputs -->
+    <section class="panel" id="sortedPanel">
+      <header><h2>Step 1 · Sorted index</h2></header>
+      <div class="body">
+        <pre id="sortedPreview">(none)</pre>
+      </div>
+    </section>
+
+    <section class="panel" id="recentPanel">
+      <header><h2>Step 2 · Most recent tree</h2></header>
+      <div class="body out-grid">
+        <div>
+          <div class="out-label">Details</div>
+          <pre id="recentTreeHeader">(none yet)</pre>
+        </div>
+        <div>
+          <div class="out-label">Content</div>
+          <pre id="recentTreeContent">(none)</pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="rootPanel">
+      <header><h2>Step 3 · Final root tree</h2></header>
+      <div class="body out-grid">
+        <div>
+          <div class="out-label">Details</div>
+          <pre id="rootTreeHeader">(not yet built)</pre>
+        </div>
+        <div>
+          <div class="out-label">Content</div>
+          <pre id="rootTreeContent">(none)</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- Explanation -->
+    <section class="panel">
+      <header><h2>How the conversion works (concise)</h2></header>
+      <div class="body prose">
+        <p><strong>Goal.</strong> From a flat index of blobs (<code>&lt;SHA1&gt; &lt;pathname&gt;</code>) create a hierarchy of <em>tree files</em> whose textual contents list their immediate children in sorted order:</p>
+        <pre>blob &lt;SHA1&gt; &lt;filename&gt;
+tree &lt;SHA1&gt; &lt;dirname&gt;</pre>
+        <p><strong>Hashing.</strong> Each directory's tree file is hashed as <em>String SHA‑1 of its plain text</em> (no Git headers or modes). The hash of a tree therefore depends only on the exact lines and order in its file.</p>
+        <p><strong>Algorithm (bottom‑up):</strong></p>
+        <ol>
+          <li><b>Parse &amp; normalize</b> each index line into (<code>blobSHA</code>, <code>path</code>).</li>
+          <li><b>Group by directories</b> to build an in‑memory folder tree.</li>
+          <li><b>Repeat</b> until root becomes a tree:
+            <ul>
+              <li>Find the <em>leaf‑most</em> directory whose subdirectories are all already trees (or it has none).</li>
+              <li>Make its <b>tree file</b> by listing immediate children, sorted by name:
+                <ul>
+                  <li><code>blob &lt;childBlobSHA&gt; &lt;filename&gt;</code> for files</li>
+                  <li><code>tree &lt;childTreeSHA&gt; &lt;dirname&gt;</code> for subtrees</li>
+                </ul>
+              </li>
+              <li>Compute the directory's <b>tree SHA‑1</b> over that text.</li>
+              <li><b>Collapse</b> the directory in the working list: replace all its children with a single <code>tree &lt;SHA1&gt; &lt;dirpath&gt;</code> entry.</li>
+            </ul>
+          </li>
+        </ol>
+        <p>This produces a final <b>root tree</b> whose contents resemble your example (e.g., <code>tree &lt;SHA1&gt; src</code>, <code>blob &lt;SHA1&gt; drive.txt</code>, <code>tree &lt;SHA1&gt; apples</code>), plus separate tree files for every subdirectory encountered.</p>
+        <p class="hint">Tip: you can drag &amp; drop a text file onto the index box instead of pasting.</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Tooltip element -->
+  <div id="tooltip" class="tooltip" role="tooltip" aria-hidden="true"><pre id="tooltipPre"></pre></div>
+
+<script>
+/* ----------------------------
+ * Utilities: String SHA-1 (plain text)
+ * - Prefers Web Crypto (async)
+ * - Has a synchronous fallback implementation for insecure contexts/older engines
+ * ---------------------------- */
+function toHex(bytes){
+  let s="", n=bytes.length;
+  for(let i=0;i<n;i++){ s += bytes[i].toString(16).padStart(2,"0"); }
+  return s;
+}
+
+async function sha1HexString(str){
+  // Prefer modern Web Crypto
+  try{
+    if (window.crypto && crypto.subtle && window.TextEncoder){
+      const data=new TextEncoder().encode(str);
+      const digest=await crypto.subtle.digest("SHA-1", data);
+      return toHex(new Uint8Array(digest));
+    }
+  }catch(e){/* fall back */}
+  // Fallback to synchronous implementation
+  return sha1SyncHex(str);
+}
+
+// Synchronous SHA-1 (string -> hex). UTF‑8 encoding, big-endian processing.
+// Compact but readable; avoids external libraries.
+function sha1SyncHex(str){
+  // UTF-8 encode
+  const bytes = (function utf8Encode(s){
+    if (typeof TextEncoder !== "undefined") return new TextEncoder().encode(s);
+    const out=[]; let i=0, c;
+    while(i<s.length){
+      c=s.charCodeAt(i++);
+      if (c<0x80){ out.push(c); }
+      else if (c<0x800){ out.push(0xc0|(c>>6), 0x80|(c&63)); }
+      else if (c<0xd800 || c>=0xe000){
+        out.push(0xe0|(c>>12), 0x80|((c>>6)&63), 0x80|(c&63));
+      } else {
+        // surrogate pair
+        const c2=s.charCodeAt(i++); const u=0x10000 + (((c&0x3ff)<<10)|(c2&0x3ff));
+        out.push(0xf0|(u>>18), 0x80|((u>>12)&63), 0x80|((u>>6)&63), 0x80|(u&63));
+      }
+    }
+    return new Uint8Array(out);
+  })(str);
+
+  // Preprocess into 32-bit big-endian words
+  const l = bytes.length;
+  const withOne = l + 1;
+  const padLen = ((withOne + 8 + 63) & ~63) - withOne - 8; // bytes to reach length ≡ 56 mod 64
+  const total = l + 1 + padLen + 8;
+  const words = new Uint32Array(total >> 2);
+
+  let i=0, wIndex=0, shift;
+  for (; i<l; i++){
+    wIndex = (i>>2);
+    shift = 24 - ((i & 3) << 3);
+    words[wIndex] |= bytes[i] << shift;
+  }
+  // Append 0x80
+  wIndex = (i>>2);
+  shift = 24 - ((i & 3) << 3);
+  words[wIndex] |= 0x80 << shift;
+
+  // Append 64-bit big-endian length in bits
+  const bitLenHi = Math.floor((l * 8) / 0x100000000) >>> 0;
+  const bitLenLo = ((l * 8) >>> 0);
+  words[words.length - 2] = bitLenHi;
+  words[words.length - 1] = bitLenLo;
+
+  // SHA-1 core
+  let h0=0x67452301, h1=0xEFCDAB89, h2=0x98BADCFE, h3=0x10325476, h4=0xC3D2E1F0;
+  const w = new Uint32Array(80);
+
+  function rol(x,n){ return ((x<<n) | (x>>> (32-n)))>>>0; }
+
+  for (let b=0; b<words.length; b+=16){
+    for (let t=0; t<16; t++) w[t] = words[b+t]>>>0;
+    for (let t=16; t<80; t++) w[t] = rol((w[t-3]^w[t-8]^w[t-14]^w[t-16])>>>0, 1);
+
+    let a=h0, b1=h1, c=h2, d=h3, e=h4, f, k, temp;
+
+    for (let t=0; t<80; t++){
+      if (t<20){ f=((b1 & c) | ((~b1) & d))>>>0; k=0x5A827999; }
+      else if (t<40){ f=(b1 ^ c ^ d)>>>0; k=0x6ED9EBA1; }
+      else if (t<60){ f=((b1 & c) | (b1 & d) | (c & d))>>>0; k=0x8F1BBCDC; }
+      else{ f=(b1 ^ c ^ d)>>>0; k=0xCA62C1D6; }
+
+      temp = ( (rol(a,5) + f + e + k + w[t]) >>> 0 );
+      e = d; d = c; c = rol(b1,30)>>>0; b1 = a; a = temp>>>0;
+    }
+
+    h0 = (h0 + a) >>> 0;
+    h1 = (h1 + b1)>>> 0;
+    h2 = (h2 + c) >>> 0;
+    h3 = (h3 + d) >>> 0;
+    h4 = (h4 + e) >>> 0;
+  }
+
+  function hex32(n){ return (n>>>0).toString(16).padStart(8,"0"); }
+  return hex32(h0)+hex32(h1)+hex32(h2)+hex32(h3)+hex32(h4);
+}
+
+/* ----------------------------
+ * Data structures
+ * ---------------------------- */
+class BlobNode{
+  constructor(name, path, sha){
+    this.type="blob"; this.name=name; this.path=path; this.sha=sha;
+  }
+}
+class DirNode{
+  constructor(name, path){
+    this.type="dir"; this.name=name; this.path=path; // '' = root
+    this.children=new Map(); // name -> BlobNode | DirNode
+    this.status="pending";   // 'pending' | 'tree'
+    this.hash=null;          // when status='tree'
+    this.content="";         // textual tree file content
+  }
+}
+
+/* ----------------------------
+ * Global state
+ * ---------------------------- */
+const state = {
+  indexEntries: [],      // [{sha, path}]
+  sortedEntries: [],     // same, sorted
+  root: null,            // DirNode
+  newlyBuiltPath: null,  // for highlight
+  autoRunning: false,
+};
+
+/* ----------------------------
+ * Parsing & building directory map
+ * ---------------------------- */
+function normalizePath(p){
+  return p.replace(/^\/*/,'').replace(/\/+/g,'/').replace(/\/$/,'');
+}
+function parseIndex(text){
+  const lines = text.split(/\r?\n/);
+  const out = []; const errs=[];
+  lines.forEach((raw, idx)=>{
+    const line = raw.trim();
+    if (!line) return;
+    if (line.startsWith('#')) return;
+    const m = line.match(/^(\S+)\s+(.+)$/);
+    if (!m) { errs.push(`Line ${idx+1}: could not parse → ${raw}`); return; }
+    const sha=m[1]; const path=normalizePath(m[2]);
+    out.push({sha, path});
+  });
+  return {entries: out, errors: errs};
+}
+function buildDirTree(entries){
+  const root = new DirNode("(root)", "");
+  const dirMap = new Map(); dirMap.set("", root);
+
+  for (const {sha, path} of entries){
+    const parts = path.split('/');
+    const file = parts.pop();
+    let accPath = ""; let parent = root;
+
+    for (const part of parts){
+      accPath = accPath? (accPath + "/" + part) : part;
+      let node = dirMap.get(accPath);
+      if (!node){
+        node = new DirNode(part, accPath);
+        dirMap.set(accPath, node);
+        parent.children.set(part, node);
+      }
+      parent = node;
+    }
+    parent.children.set(file, new BlobNode(file, (accPath? accPath+"/":"")+file, sha));
+  }
+  return {root, dirMap};
+}
+
+/* ----------------------------
+ * Leaf-finding & building trees
+ * ---------------------------- */
+function depthOfPath(p){ return p ? p.split('/').length : 0; }
+
+function collectPendingLeafDirs(root){
+  const res=[];
+  function visit(node){
+    for (const ch of node.children.values()){
+      if (ch.type==="dir") visit(ch);
+    }
+    if (node.type==="dir" && node.status==="pending"){
+      let hasPendingSubdir=false;
+      for (const ch of node.children.values()){
+        if (ch.type==="dir" && ch.status==="pending"){ hasPendingSubdir=true; break; }
+      }
+      if (!hasPendingSubdir) res.push(node);
+    }
+  }
+  visit(root);
+  return res;
+}
+
+function pickNextLeafiest(root){
+  // Prefer non-root leaves; if none, allow root as final step
+  let cands = collectPendingLeafDirs(root).filter(d=>d.path!=="");
+  if (cands.length===0){
+    // maybe only root is pending and ready
+    const rootReady = (root.status==="pending" && collectPendingLeafDirs(root).some(d=>d===root));
+    if (rootReady) cands=[root];
+  }
+  if (cands.length===0) return null;
+  cands.sort((a,b)=> depthOfPath(b.path)-depthOfPath(a.path) || a.path.localeCompare(b.path));
+  return cands[0];
+}
+
+async function createTreeForDirectory(dirNode){
+  // Build immediate entries
+  const entries=[];
+  const names = [...dirNode.children.keys()].sort((a,b)=> a.localeCompare(b));
+  for (const name of names){
+    const ch = dirNode.children.get(name);
+    if (ch.type==="blob"){
+      entries.push({kind:"blob", name, line:`blob ${ch.sha} ${name}`});
+    } else if (ch.type==="dir"){
+      if (ch.status!=="tree"){
+        // Shouldn't happen for a chosen leaf
+        throw new Error(`Subdir ${ch.path} is not ready`);
+      }
+      entries.push({kind:"tree", name, line:`tree ${ch.hash} ${name}`});
+    }
+  }
+  const content = entries.map(e=>e.line).join("\n");
+  const hash = await sha1HexString(content);
+  dirNode.status="tree";
+  dirNode.hash=hash;
+  dirNode.content=content;
+  state.newlyBuiltPath = dirNode.path || "(root)";
+  return dirNode;
+}
+
+/* ----------------------------
+ * Working list derivation
+ * ---------------------------- */
+function buildWorkingList(node, out){
+  if (node.type==="dir" && node.status==="tree"){
+    const label = node.path || "(root)";
+    out.push({line:`tree ${node.hash} ${label}`, label, kind:"tree"});
+  } else if (node.type==="dir"){
+    const names=[...node.children.keys()].sort((a,b)=> a.localeCompare(b));
+    for (const n of names) buildWorkingList(node.children.get(n), out);
+  } else {
+    out.push({line:`blob ${node.sha} ${node.path}`, label:node.path, kind:"blob"});
+  }
+  return out;
+}
+
+/* ----------------------------
+ * Rendering: tree, lists, tooltips, outputs
+ * ---------------------------- */
+function truncate8(h){ return (h && h.length>=8) ? (h.slice(0,8)+"...") : h; }
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+function nodeTooltipFor(node){
+  if (node.type==="blob"){
+    const header = `blob ${node.sha} ${node.path}`;
+    const body = `[blob contents not provided in index]`;
+    return `Details\n${header}\n\nContent\n${body}`;
+  }
+  if (node.status==="tree"){
+    const header = `tree ${node.hash} ${node.path||"(root)"}`;
+    const body = (node.content? node.content : "[empty tree]");
+    return `Details\n${header}\n\nContent\n${body}`;
+  }
+  return `${node.path||"(root)"} [directory pending]\nBuild this directory to see its tree file.`;
+}
+
+function renderTreeNode(node){
+  const li = document.createElement("li");
+  const div = document.createElement("div");
+  div.className = "node " + (node.type==="blob" ? "blob" : ("dir " + (node.status==="tree" ? "tree":"pending")));
+  if (state.newlyBuiltPath && (node.path || "(root)") === state.newlyBuiltPath){
+    div.classList.add("new");
+  }
+  const label = document.createElement("span");
+
+  if (node.type==="blob"){
+    label.textContent = node.name;
+    const meta = document.createElement("span");
+    meta.className="muted";
+    meta.textContent = ` blob ${truncate8(node.sha)}`;
+    div.append(label, meta);
+  } else {
+    const strong = document.createElement("span"); strong.style.fontWeight="700";
+    strong.textContent = node.name || "(root)";
+    const meta = document.createElement("span");
+    meta.className="muted";
+    meta.textContent = node.status==="tree" ? ` tree ${truncate8(node.hash)}` : " dir";
+    div.append(strong, meta);
+  }
+
+  // Tooltip handlers
+  const tipText = nodeTooltipFor(node);
+  div.addEventListener("mouseenter", (ev)=> showTooltip(ev, tipText));
+  div.addEventListener("mousemove", (ev)=> positionTooltip(ev));
+  div.addEventListener("mouseleave", hideTooltip);
+
+  li.appendChild(div);
+
+  if (node.type==="dir" && node.children.size){
+    const ul = document.createElement("ul"); ul.className="tree";
+    const names=[...node.children.keys()].sort((a,b)=> a.localeCompare(b));
+    for (const name of names){
+      ul.appendChild(renderTreeNode(node.children.get(name)));
+    }
+    li.appendChild(ul);
+  }
+  return li;
+}
+
+function renderAll(){
+  // Tree view
+  const tv = document.getElementById("treeView");
+  tv.innerHTML="";
+  if (!state.root){
+    tv.innerHTML='<div class="hint" style="margin:0">No data.</div>';
+    updateStatus();
+    return;
+  }
+  const ul = document.createElement("ul"); ul.className="tree";
+  ul.appendChild(renderTreeNode(state.root));
+  tv.appendChild(ul);
+
+  // Working list (the line for the tree that was just created is highlighted)
+  const wl = buildWorkingList(state.root, []);
+  const wlEl = document.getElementById("workingList");
+  wlEl.innerHTML = wl.map(e=>{
+    const isNew = e.kind==="tree" && e.label===state.newlyBuiltPath;
+    const text = escapeHtml(e.line);
+    return isNew ? `<mark class="wl-new">${text}</mark>` : text;
+  }).join("\n") || "(empty)";
+
+  // Final root tree output
+  if (state.root.status==="tree"){
+    document.getElementById("rootTreeHeader").textContent = `tree ${state.root.hash} (root)`;
+    document.getElementById("rootTreeContent").textContent = state.root.content || "[empty tree]";
+  }
+
+  updateStatus();
+
+  // Keep the freshly built node / line in view inside their own scrollable boxes
+  // (never scroll the page itself, so the step buttons stay where they are)
+  revealWithin(tv, tv.querySelector(".node.new"));
+  revealWithin(wlEl, wlEl.querySelector(".wl-new"));
+}
+
+function revealWithin(container, el){
+  if (!container || !el) return;
+  const c = container.getBoundingClientRect(), r = el.getBoundingClientRect();
+  const pad = 8;
+  if (r.top < c.top + pad) container.scrollTop -= (c.top + pad - r.top);
+  else if (r.bottom > c.bottom - pad) container.scrollTop += (r.bottom - (c.bottom - pad));
+}
+
+/* Status line, "next up" hint, active step highlight, and button enable/disable */
+function updateStatus(){
+  const has = !!state.root;
+  const done = has && state.root.status==="tree";
+
+  elRootStatus.innerHTML = !has ? ""
+    : done ? '<span class="badge ok">Root is a tree</span>'
+           : '<span class="badge warn">Root pending</span>';
+
+  if (!has){
+    elNextUp.textContent = "Next up: load an index first.";
+  } else if (done){
+    elNextUp.innerHTML = "Next up: nothing — the root is a tree.";
+  } else {
+    const d = pickNextLeafiest(state.root);
+    elNextUp.innerHTML = d
+      ? `Next up: <code>${escapeHtml(d.path || "(root)")}</code>`
+      : "Next up: —";
+  }
+
+  document.getElementById("step1").classList.toggle("active", has && !done && state.indexEntries.length && !state.newlyBuiltPath);
+  document.getElementById("step2").classList.toggle("active", has && !done && !!state.newlyBuiltPath && !state.autoRunning);
+  document.getElementById("step3").classList.toggle("active", state.autoRunning);
+
+  btnSort.disabled = !has;
+  btnNext.disabled = !has || done || state.autoRunning;
+  btnAuto.disabled = !has || done || state.autoRunning;
+  btnStop.disabled = !state.autoRunning;
+}
+
+function flashPanel(el){
+  if (!el) return;
+  el.classList.remove("flash");
+  void el.offsetWidth; // restart the animation
+  el.classList.add("flash");
+  el.addEventListener("animationend", ()=> el.classList.remove("flash"), {once:true});
+}
+
+function showRecent(dir){
+  elRecentHeader.textContent = `tree ${dir.hash} ${dir.path || "(root)"}`;
+  elRecentContent.textContent = dir.content || "[empty tree]";
+  flashPanel(document.getElementById("recentPanel"));
+  if (state.root && state.root.status==="tree"){
+    flashPanel(document.getElementById("rootPanel"));
+  }
+}
+
+/* ----------------------------
+ * Tooltip impl
+ * ---------------------------- */
+const tooltip = document.getElementById("tooltip");
+const tooltipPre = document.getElementById("tooltipPre");
+function showTooltip(ev, text){
+  tooltipPre.textContent = text;
+  tooltip.style.display="block";
+  tooltip.setAttribute("aria-hidden","false");
+  positionTooltip(ev);
+}
+function positionTooltip(ev){
+  const pad=12;
+  const w = tooltip.offsetWidth, h = tooltip.offsetHeight;
+  const maxX = window.innerWidth - w - pad;
+  const maxY = window.innerHeight - h - pad;
+  const x = Math.min(ev.clientX + pad, maxX);
+  const y = Math.min(ev.clientY + pad, maxY);
+  tooltip.style.left = x + "px";
+  tooltip.style.top  = y + "px";
+}
+function hideTooltip(){
+  tooltip.style.display="none";
+  tooltip.setAttribute("aria-hidden","true");
+}
+
+/* ----------------------------
+ * Controls
+ * ---------------------------- */
+const elInput = document.getElementById("indexInput");
+const elErrors= document.getElementById("errors");
+const elSorted= document.getElementById("sortedPreview");
+const elRecentHeader = document.getElementById("recentTreeHeader");
+const elRecentContent = document.getElementById("recentTreeContent");
+const elProgress= document.getElementById("progressNote");
+const elNextUp = document.getElementById("nextUp");
+const elRootStatus = document.getElementById("rootStatus");
+const btnShow = document.getElementById("showBtn");
+const btnReset= document.getElementById("resetBtn");
+const btnSort = document.getElementById("sortBtn");
+const btnNext = document.getElementById("nextTreeBtn");
+const btnAuto = document.getElementById("autoBtn");
+const btnStop = document.getElementById("stopBtn");
+
+function clearAllOutputs(){
+  document.getElementById("treeView").innerHTML =
+    '<div class="hint" style="margin:0">Load an index and click <b>Show Tree Structure</b>…</div>';
+  document.getElementById("workingList").textContent="(empty)";
+  document.getElementById("rootTreeHeader").textContent="(not yet built)";
+  document.getElementById("rootTreeContent").textContent="(none)";
+  elSorted.textContent="(none)";
+  elRecentHeader.textContent="(none yet)";
+  elRecentContent.textContent="(none)";
+  elProgress.textContent="Idle.";
+  state.indexEntries=[]; state.sortedEntries=[]; state.root=null;
+  state.newlyBuiltPath=null; state.autoRunning=false;
+  updateStatus();
+}
+
+function loadIndex(){
+  elErrors.textContent="";
+  const {entries, errors} = parseIndex(elInput.value||"");
+  if (errors.length){
+    elErrors.innerHTML = `<span class="danger">${errors.length} error(s)</span><br>${errors.map(escapeHtml).join("<br>")}`;
+    return false;
+  }
+  if (!entries.length){ elErrors.innerHTML = `<span class="warn">No entries found.</span>`; return false; }
+  state.indexEntries = entries.slice();
+  state.sortedEntries = entries.slice().sort((a,b)=> a.path.localeCompare(b.path));
+  const {root} = buildDirTree(entries);
+  state.root = root;
+  state.newlyBuiltPath=null;
+  state.autoRunning=false;
+  // Render
+  elSorted.textContent = state.sortedEntries.map(e=> `${e.sha} ${e.path}`).join("\n");
+  elRecentHeader.textContent="(none yet)";
+  elRecentContent.textContent="(none)";
+  document.getElementById("rootTreeHeader").textContent="(not yet built)";
+  document.getElementById("rootTreeContent").textContent="(none)";
+  elProgress.textContent="Ready.";
+  renderAll();
+  return true;
+}
+
+btnReset.addEventListener("click", ()=>{
+  elInput.value="";
+  elErrors.textContent="";
+  clearAllOutputs();
+});
+
+btnShow.addEventListener("click", ()=>{ loadIndex(); });
+
+btnSort.addEventListener("click", ()=>{
+  if (!state.indexEntries.length){ elSorted.textContent="(none)"; return; }
+  state.sortedEntries = state.indexEntries.slice().sort((a,b)=> a.path.localeCompare(b.path));
+  elSorted.textContent = state.sortedEntries.map(e=> `${e.sha} ${e.path}`).join("\n");
+  flashPanel(document.getElementById("sortedPanel"));
+});
+
+btnNext.addEventListener("click", async ()=>{
+  if (!state.root || state.autoRunning){ return; }
+  const dir = pickNextLeafiest(state.root);
+  if (!dir){
+    elProgress.textContent = "Nothing left to build — the root is already a tree.";
+    updateStatus();
+    return;
+  }
+  const built = await createTreeForDirectory(dir);
+  renderAll();
+  showRecent(built);
+  elProgress.textContent = (state.root.status==="tree") ? "Done — root is a tree." : "Idle.";
+});
+
+btnAuto.addEventListener("click", async ()=>{
+  if (!state.root){ return; }
+  if (state.autoRunning) return;
+  state.autoRunning=true;
+  elProgress.textContent="Building…";
+  updateStatus();
+  try{
+    // Gentle animation cadence
+    while(state.autoRunning){
+      const dir = pickNextLeafiest(state.root);
+      if (!dir){ elProgress.textContent="Done — root is a tree."; state.autoRunning=false; break; }
+      await createTreeForDirectory(dir);
+      renderAll();
+      showRecent(dir);
+      await new Promise(r=> setTimeout(r, 650));
+    }
+  }catch(e){
+    state.autoRunning=false;
+    elProgress.textContent="Error during auto-build.";
+    console.error(e);
+  }
+  updateStatus();
+});
+
+btnStop.addEventListener("click", ()=>{
+  if (!state.autoRunning) return;
+  state.autoRunning=false;
+  elProgress.textContent="Stopped.";
+  updateStatus();
+});
+
+/* ----------------------------
+ * Drag & drop support for index textarea
+ * ---------------------------- */
+elInput.addEventListener("dragover", (e)=>{ e.preventDefault(); elInput.classList.add("drop"); });
+elInput.addEventListener("dragleave", ()=> elInput.classList.remove("drop"));
+elInput.addEventListener("drop", (e)=>{
+  e.preventDefault(); elInput.classList.remove("drop");
+  const f = e.dataTransfer.files && e.dataTransfer.files[0];
+  if (!f) return;
+  if (!f.type.startsWith("text") && !/\.txt|\.idx|\.lst|\.log|\.out|\.cfg|\.conf|\.ini/i.test(f.name)){
+    elErrors.innerHTML = `<span class="warn">Dropped file isn't recognized as text. Attempting to read anyway…</span>`;
+  }
+  const reader = new FileReader();
+  reader.onload = ()=>{ elInput.value = reader.result; fitTextarea(); markExample(-1); };
+  reader.onerror = ()=>{ elErrors.innerHTML = `<span class="danger">Failed to read file.</span>`; };
+  reader.readAsText(f);
+});
+
+/* ----------------------------
+ * Example index files (increasing complexity) + seed
+ * ---------------------------- */
+const EXAMPLES = [
+  // 1 — simple: 3 files, one nested folder (4 trees incl. root)
+`4a5d9f8b10c2de34567890abcdef1234567890ab src/docs/README.txt
+abcdefabcdefabcdefabcdefabcdefabcdefabcd apples/info.ini
+1111111111111111111111111111111111111111 drive.txt`,
+  // 2 — medium: 6 files, two top-level folders that each contain a subfolder (5 trees incl. root)
+`7075f3893621d63647497ff769be0794cd7eda70 notes.txt
+6a2b9771f2724ab95737e2b0177c2ddc1e88888c src/main.py
+b67a5e9161d89e337c55981f609edfaff30e91db src/utils.py
+b3f2b34a231c4b9c624bc62d58f4bbba5d891e44 src/lib/parser.py
+d6bd364586d0af2aac0650aac02c4afed169f4f1 docs/guide.md
+e472f272387d86612ce7adb5a57f6408a8ea7bd3 docs/img/logo.png`,
+  // 3 — complex: 12 files, four levels deep, folders mixing files and subfolders (12 trees incl. root)
+`bf813b050eae9d21e1440fab6972860616b7cb70 README.md
+71f40b3fd0752f51bea42ff0f1638a404ccf7b85 src/app/main.py
+83838c0c201ae4d04a0be53dad68751ced460b76 src/app/config.py
+c2df870bb143c5a4eb4da6aec863edf7726a0c72 src/app/models/user.py
+c06862201f47ce026f1d1fe9bae57503db74319a src/app/models/post.py
+1444b0dd5e955e4afdef369402ee9819afe976cd src/app/views/home.py
+316e24f322aa7c60df7fb289075ac1f42a34897a src/tests/test_user.py
+3f61423d504e3358bd1eb22b8a1acbd9c1d562ca src/tests/fixtures/users.json
+597dfb67f3db7d2dde4f93f9e4b28be82137a4be assets/css/style.css
+eb2dfdb097a5aea6993b4eead0b7ae6bbc80327d assets/js/app.js
+1a7445ada760f78014026b4fabe5333e0cfb5e78 docs/api/endpoints.md
+d6bd364586d0af2aac0650aac02c4afed169f4f1 docs/guide.md`,
+];
+const exampleButtons = [...document.querySelectorAll(".ex-btn")];
+function markExample(idx){
+  exampleButtons.forEach(b=> b.classList.toggle("on", Number(b.dataset.example)===idx));
+}
+function fitTextarea(){
+  const lines = (elInput.value||"").split("\n").length;
+  elInput.rows = Math.max(3, Math.min(12, lines));
+}
+function loadExample(idx){
+  elInput.value = EXAMPLES[idx];
+  elErrors.textContent="";
+  fitTextarea();
+  loadIndex();
+  markExample(idx);
+}
+exampleButtons.forEach(b=> b.addEventListener("click", ()=> loadExample(Number(b.dataset.example))));
+// Editing the index by hand (or resetting) means it is no longer one of the examples
+elInput.addEventListener("input", ()=>{ markExample(-1); fitTextarea(); });
+btnReset.addEventListener("click", ()=>{ markExample(-1); fitTextarea(); });
+
+(function seed(){
+  if ((elInput.value||"").trim()){ fitTextarea(); loadIndex(); return; }
+  loadExample(0);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>History Learning Widgets</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Source+Sans+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../math/widgets/shared/styles.css" />
+    <style>
+      body { background-color: #f8f9fa; }
+      .widgets-grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap:2rem; padding:1rem; }
+      .widget-card { background:#fff; border-radius:12px; padding:1.75rem; box-shadow:0 4px 6px rgba(0,0,0,.05); border:1px solid rgba(0,0,0,.05); color:inherit; text-decoration:none; display:block; transition:.3s; }
+      .widget-card:hover { transform: translateY(-5px); box-shadow:0 8px 15px rgba(0,0,0,.1); border-color: rgba(230,0,0,.2); }
+      .widget-card .title-row { display:flex; flex-direction:column; margin-bottom:1rem; padding-bottom:.75rem; border-bottom:1px solid rgba(0,0,0,.05); }
+      .widget-card h3 { margin:0; font-size:1.25rem; font-weight:600; color:#000; }
+      .widget-card p { color:#666; margin-bottom:1.5rem; }
+      .widget-card .button { display:inline-block; background:#E60000; color:#fff; padding:.6rem 1.25rem; border-radius:8px; text-decoration:none; transition:.2s; font-weight:500; }
+      .widget-card:hover .button { background:#cc0000; transform: translateY(-2px); box-shadow:0 4px 8px rgba(230,0,0,.2); }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <a class="back-link" href="../../index.html">← Back to Home</a>
+      <h1>Interactive History Widgets</h1>
+      <h2>Global Histories</h2>
+      <div class="widgets-grid">
+        <a href="widgets/chocolate-history/chocolate-history.html" class="widget-card">
+          <div class="title-row">
+            <h3>Chocolate: A Global History</h3>
+            <div class="function">Origins → Columbian Exchange → Industry → Globalization</div>
+          </div>
+          <p>Explore cacao's journey from Mesoamerican ritual drink to a global commodity. Switch between comprehensive, formative, and animated map views.</p>
+          <span class="button">Launch Widget</span>
+        </a>
+        <a href="widgets/chocolate-history/timeline-map.html" class="widget-card">
+          <div class="title-row">
+            <h3>Chocolate: Timeline Map</h3>
+            <div class="function">Scroll the timeline to highlight places worldwide</div>
+          </div>
+          <p>Interactive world map with a scroll-driven timeline. Includes Ecuador (c. 3300 BCE), Manila (1670), and the Netherlands (1828). Add your own countries or coordinates.</p>
+          <span class="button">Open Timeline Map</span>
+        </a>
+        <a href="widgets/history-map/history-map.html" class="widget-card">
+          <div class="title-row">
+            <h3>World Timeline — 2D/3D Map</h3>
+            <div class="function">Switch between 2D map and 3D globe with a time slider</div>
+          </div>
+          <p>Explore global events on a labeled world map with borders. Toggle between flat and globe views, highlight events over time, and fly to locations.</p>
+          <span class="button">Open 2D/3D Map</span>
+        </a>
+      </div>
+    </div>
+  </body>
+</html>
+
+
