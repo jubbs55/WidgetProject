@@ -1,0 +1,91 @@
+Partial Derivatives Explorer | Math
+Browser review • December 16, 2026
+http://127.0.0.1:5180/math/partial-derivatives
+
+Overall assessment
+
+All 14 buttons responded in Chromium. The explorer works especially well
+for comparing slopes at the same point. Switching from Paraboloid to Saddle
+keeps the coordinates in place, so a student can see exactly which slope
+changes sign. The clearest issue I found was horizontal scrolling on a
+phone-sized screen. I would fix that first, then make the connection between
+the two surface views easier for first-time users to discover.
+
+Button tests
+
+• Increase x₀ and Decrease x₀ moved x from 0 to 0.05 and back. On the
+  paraboloid, the x slope went from 0 to 0.1 and back to 0.
+• Increase y₀ and Decrease y₀ moved y through the same steps. The x slope
+  stayed at 0 while x was 0. This is correct for x² + y². A short prompt
+  asking why the slope stayed constant would make this a useful first lesson.
+• Rotate left, Rotate right, Rotate up and Rotate down changed the rendered
+  plot. Each opposite pair returned the plot to its original screenshot.
+• Zoom in enlarged the view and Zoom out reversed the change. The screenshot
+  after the pair matched the starting view.
+• Reset camera restored the starting image after a separate left rotation.
+  The specific label makes it clear that this resets the view.
+• Show 2D trace added the trace panel, Hide 2D trace removed it, and a
+  second Show reopened it. This gives students a way to study the slice
+  without having to find the right camera angle.
+• Original and Derivative appeared for all three second-order modes.
+  I clicked both across all six presets. Each reported the selected state
+  correctly. The switch is easy to miss if students stay in first-order mode.
+
+Other controls and mathematical checks
+
+I toggled Slicing plane, Trace curve, Tangent line, and Axes and grid off
+and back on. Each checkbox changed state. I did not independently verify
+every layer's pixels.
+
+I selected all 30 combinations of the six presets and five derivative modes.
+These are the displayed slopes at (0.05, 0.05). For the last three columns
+I selected Derivative. The final column means differentiate in x, then y.
+
+Surface                 fx       fy       fxx      fyy      fxy
+Paraboloid             0.1      0.1       2        2        0
+Saddle                 0.1     -0.1       2       -2        0
+Wave                   0.998   -0.002    -0.05    -0.05    -0.05
+Gaussian Hill         -0.1     -0.1      -1.98    -1.98     0.01
+Product                0.05     0.05      0        0        1
+Quadratic Product      0.005    0.003     0.1      0        0.1
+
+Product is the most useful example for introducing mixed partials. For
+f = xy, the x slope is y. Changing x leaves that slope alone, while changing
+y increases it at a rate of 1. The display gives exactly those results.
+Quadratic Product adds a useful next step. Its mixed partial is 2x, and
+the explanation correctly reported 0.1 at the test point.
+
+Recommended changes, in priority order
+
+1. Fix horizontal overflow on narrow screens. At 390 × 844 CSS pixels the
+   document was 472 pixels wide, leaving 82 pixels of horizontal scroll.
+   I reproduced this on a fresh load with the trace hidden and visible,
+   and after resizing from desktop in mixed-partial mode. The main panels,
+   canvas and buttons stayed within the right edge on the fresh load.
+   Inspect the surrounding layout and overflowing descendants before
+   changing the plot size. Retest with document width equal to viewport
+   width and all controls reachable.
+
+2. Explain the surface switch beside the derivative menu. Try “Select a
+   second partial to compare the original surface with its slope surface.”
+   For Product in mixed mode, label the two quantities together near the
+   plot. At the test point the original x slope is 0.05 and its rate of
+   change in y is 1. Seeing both would explain why switching views changes
+   the tangent value even when the selected point stays put.
+
+3. Make small values easier to interpret. For Quadratic Product, x² at
+   x = 0.05 is 0.0025. The displayed y slope rounds to 0.003. Use an
+   approximation sign for rounded results or offer more digits so students
+   can reconcile the display with hand calculations.
+
+4. Keep the descriptive accessibility labels on the camera controls and
+   add visible hints on hover and keyboard focus. The arrow buttons have
+   useful accessible names, but their symbols alone leave students to
+   infer whether they move the camera or the point.
+
+Scope
+
+I used automated clicks in headless Chromium at 1440 × 1000 and checked
+layout at 390 × 844. No uncaught page errors surfaced during the button
+run. The numerical table records one point per combination. Testing did
+not cover physical touch gestures, screen readers, or other browsers.
